@@ -1,5 +1,5 @@
 // 식물 정원 규칙(렌더링과 무관 — 꾸미기 화면·방 그림·테스트에서 함께 쓴다)
-// 10권마다 씨앗 1개. 식물마다 씨앗 값이 있고, 방마다 정해진 자리(slot)에만 심는다.
+// 식물마다 '이 책 수부터' 기준이 있고, 기준을 넘으면 방의 빈자리(slot)에 몇 개든 심을 수 있다.
 // 저장: profile.picks.garden = "식물id@자리키,식물id@자리키" (예: "monstera@floor0,banyan@sym0")
 //  → DB에 새 칸을 만들지 않고, 일촌이 방문해도 같은 picks로 그대로 보인다.
 
@@ -9,7 +9,7 @@ export type PlantSlot = 'floorL' | 'floorM' | 'top' | 'hang' | 'wall' | 'pillar'
 export type SlotKind = 'floor' | 'top' | 'hang' | 'wall' | 'pillar' | 'rail' | 'bed' | 'sym';
 
 export interface PlantDef {
-  id: string; name: string; cat: PlantCat; seeds: number; slot: PlantSlot;
+  id: string; name: string; cat: PlantCat; slot: PlantSlot;
   img: string; w: number; h: number;
   /** 기준점(스프라이트 안 좌표): 바닥에 놓는 건 화분 바닥, 매다는 건 끈 끝 */
   ax: number; ay: number;
@@ -25,7 +25,7 @@ export interface LevelSlots {
   top?: (XY | [number, number, number])[]; hang?: XY[]; wall?: XY[]; pillar?: XY[]; rail?: XY[]; bed?: XY[];
   sym?: [number, number, number][];
 }
-export interface PlantsData { plants: PlantDef[]; cats: { id: PlantCat; name: string }[]; slots: LevelSlots[]; seedEvery: number }
+export interface PlantsData { plants: PlantDef[]; cats: { id: PlantCat; name: string }[]; slots: LevelSlots[] }
 
 export interface Slot { key: string; kind: SlotKind; x: number; y: number; size?: 'L' | 'M'; top?: number; depth?: number }
 export interface GardenEntry { p: string; s: string }
@@ -41,11 +41,12 @@ export function parseGarden(picks?: Record<string, string | number>): GardenEntr
 }
 export const serializeGarden = (g: GardenEntry[]) => g.map((e) => `${e.p}@${e.s}`).join(',');
 
-export const seedsTotal = (data: PlantsData, books: number) => Math.floor(books / (data.seedEvery || 10));
-export function seedsUsed(data: PlantsData, g: GardenEntry[]) {
-  const by = new Map(data.plants.map((p) => [p.id, p.seeds]));
-  return g.reduce((n, e) => n + (by.get(e.p) ?? 0), 0);
-}
+/** 지금 책 수로 심을 수 있게 된 식물 수 / 다음에 생기는 식물 */
+export const unlockedCount = (data: PlantsData, books: number) => data.plants.filter((p) => books >= p.unlock).length;
+export const nextPlant = (data: PlantsData, books: number) =>
+  data.plants.filter((p) => p.unlock > books).sort((a, b) => a.unlock - b.unlock)[0] ?? null;
+/** 책 수가 a → b로 늘며 새로 생긴 식물 */
+export const newlyUnlocked = (data: PlantsData, a: number, b: number) => data.plants.filter((p) => p.unlock > a && p.unlock <= b);
 
 /** 방(레벨)의 모든 심는 자리 */
 export function levelSlots(data: PlantsData, li: number): Slot[] {
@@ -83,14 +84,12 @@ export function hiddenEntries(data: PlantsData, li: number, g: GardenEntry[]) {
   return g.filter((e) => !shown.has(e.s + '|' + e.p));
 }
 
-/** 지금 심을 수 있는가(씨앗·책 수·빈자리) — 꾸미기 화면 버튼 상태 */
+/** 지금 심을 수 있는가(책 수 기준·빈자리·상징목 하나) — 꾸미기 화면 버튼 상태 */
 export function canPlant(data: PlantsData, p: PlantDef, books: number, g: GardenEntry[], li: number) {
-  if (books < p.unlock) return { ok: false, why: `${p.unlock.toLocaleString()}권부터` };
-  const left = seedsTotal(data, books) - seedsUsed(data, g);
-  if (left < p.seeds) return { ok: false, why: `씨앗 ${p.seeds}개 필요` };
-  // 이 방에 실제로 보이는 식물만 자리를 차지한다(자리 없는 식물은 보관 중)
-  const shown = placeGarden(data, li, g), taken = new Set(shown.map((d) => d.slot.key));
+  if (books < p.unlock) return { ok: false, why: `${p.unlock.toLocaleString()}권이면 생겨요` };
   if (p.cat === 'SYM' && g.some((e) => data.plants.find((d) => d.id === e.p)?.cat === 'SYM')) return { ok: false, why: '상징목은 방마다 하나' };
+  // 이 방에 실제로 보이는 식물만 자리를 차지한다(자리 없는 식물은 보관 중)
+  const taken = new Set(placeGarden(data, li, g).map((d) => d.slot.key));
   if (!levelSlots(data, li).some((s) => fits(p, s) && !taken.has(s.key))) return { ok: false, why: '이 방엔 빈자리가 없어요' };
   return { ok: true, why: '' };
 }

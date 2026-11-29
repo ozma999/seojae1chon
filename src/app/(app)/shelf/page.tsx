@@ -31,19 +31,14 @@ export default function ShelfPage() {
         <p className="title">{shelfTitle(entries, now?.getTime())}</p>
         <small className="muted">{(() => { const p = persona(entries, now?.getTime()); return p ? `${p.why} — 그래서 이 칭호예요` : entries.length < 10 ? '10권부터 모으는 방식에 따라 칭호가 달라져요' : '가장 많은 장르로 정한 칭호예요'; })()}</small>
       </section>
-      <div className="stats">
-        <div><b>{entries.length.toLocaleString()}</b><small>권</small></div>
-        <div><b>{entries.filter((e) => e.format === 'paper').length.toLocaleString()}</b><small>종이</small></div>
-        <div><b>{entries.filter((e) => e.format === 'ebook').length.toLocaleString()}</b><small>전자</small></div>
-        <div><b>+{now ? monthCount(entries, now) : 0}</b><small>이번 달</small></div>
-      </div>
       <section className="card">
-        <h2>책 탑 쌓기</h2>
+        <h2>모은 책</h2>
         <div className="tower">
           <TowerCanvas entries={entries} />
           <div>
-            <p className="big">{tower.m < 10 ? tower.m.toFixed(1) : Math.round(tower.m).toLocaleString()}<small>m</small></p>
-            <p className="small">종이책 {tower.paper.toLocaleString()}권을 눕혀 쌓은 높이{pages ? ` · ${pages.toLocaleString()}쪽` : ''}</p>
+            <p className="big">{entries.length.toLocaleString()}<small>권</small></p>
+            <p className="small">종이 {entries.filter((e) => e.format === 'paper').length.toLocaleString()} · 전자 {entries.filter((e) => e.format === 'ebook').length.toLocaleString()} · 이번 달 <b>+{now ? monthCount(entries, now) : 0}</b></p>
+            <p className="small towerh">종이책을 눕혀 쌓으면 <b>{tower.m < 10 ? tower.m.toFixed(1) : Math.round(tower.m).toLocaleString()}m</b>{pages ? ` · ${pages.toLocaleString()}쪽` : ''}</p>
             {tower.below.m > 0 && <p className="small"><b>{tower.below.name}</b>({tower.below.m}m)보다 높아요</p>}
             {tower.next && <p className="small acc">다음 목표 <b>{tower.next.name}</b>({tower.next.m}m)까지 약 {tower.booksToNext.toLocaleString()}권</p>}
           </div>

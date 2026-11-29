@@ -17,6 +17,7 @@ import { Guestbook } from '@/components/Guestbook';
 import { Onboarding } from '@/components/Onboarding';
 import { ForestCard } from '@/components/ForestCard';
 import { DEFAULT_ROOM_NAME } from '@/lib/room/names';
+import { newlyUnlocked, unlockedCount, type PlantsData } from '@/lib/room/garden';
 
 const TODS: Tod[] = ['새벽', '낮', '노을', '밤'];
 
@@ -26,6 +27,7 @@ export default function RoomPage() {
   useEffect(() => { repo.todayVisits().then(setVisits, () => {}); }, [repo]);
   const [world, setWorld] = useState<World | null>(null);
   const [art, setArt] = useState<{ itemdefs: { id: string; th: number; name: string; vars?: unknown[] }[]; themes: Record<string, { name: string }> } | null>(null);
+  const [plants, setPlants] = useState<PlantsData | null>(null);
   const [pick, setPick] = useState<LibraryEntry | null>(null);
   // 이름이 기본값이면 한 번만 묻는다(닫으면 이 기기에선 다시 안 물음)
   const [askName, setAskName] = useState(false);
@@ -46,7 +48,10 @@ export default function RoomPage() {
     const n = entries.length, p = prev.current;
     if (p) {
       if (p.n === 0 && n > 0) say('첫 책을 꽂았어요! 서재가 시작됐어요 🎉');
-      else if (Math.floor(n / 10) > Math.floor(p.n / 10) && world.li === p.li) say(`씨앗을 받았어요 · 꾸미기 > 식물 정원에서 심어요`);
+      else if (plants && world.li === p.li && newlyUnlocked(plants, p.n, n).length) {
+        const got = newlyUnlocked(plants, p.n, n);
+        say(`새 식물: ${got[got.length - 1].name}${got.length > 1 ? ` 외 ${got.length - 1}종` : ''} · 꾸미기 > 식물 정원에서 심어요`);
+      }
       else if (world.li > p.li) say(`방이 넓어졌어요 · Lv.${world.li + 1} ${world.level.name}`);
       else {
         const got = art.itemdefs.filter((d) => d.th <= n && d.th > p.n);
@@ -54,7 +59,7 @@ export default function RoomPage() {
       }
     }
     prev.current = { n, li: world.li };
-  }, [world, art, entries.length, say]);
+  }, [world, art, plants, entries.length, say]);
 
   if (!ready || !state || !now) return <p className="pad muted">서재를 여는 중…</p>;
   const n = entries.length, nx = art ? nextItem(art as never, n) : null;
@@ -68,7 +73,7 @@ export default function RoomPage() {
         </div>
         {world && <span className="lv">Lv.{world.li + 1} {world.level.name}</span>}
       </header>
-      <RoomCanvas state={state} onWorld={(w, r) => { setWorld(w); setArt(r.art); }}
+      <RoomCanvas state={state} onWorld={(w, r) => { setWorld(w); setArt(r.art); setPlants(r.plants); }}
         onPick={(h) => { if (h.book) setPick(entries.find((e) => e.id === h.book!.id) ?? null); else if (h.empty) say('책을 눌러 \'자랑 책장에 꽂기\'를 고르면 여기에 표지가 보여요'); }} />
       <nav className="roomacts" aria-label="서재 바로가기">
         <Link href="/shelf#search">내 책 찾기</Link>
@@ -89,7 +94,7 @@ export default function RoomPage() {
             <span className="prog"><i style={{ width: `${Math.min(100, (n / nx.th) * 100)}%` }} /></span>
           </div>
         ) : <p className="next">모든 서재 아이템을 모았어요</p>}
-        <p className="small seedline">받은 씨앗 <b>{Math.floor(n / 10)}</b>개 · 10권마다 하나씩 <Link href="/decorate#garden">식물 심기</Link></p>
+        {plants && <p className="small seedline">식물 <b>{unlockedCount(plants, n)}</b>종을 심을 수 있어요 <Link href="/decorate#garden">식물 심기</Link></p>}
         <ForestCard />
         {world && world.overflow > 0 && <p className="muted">책장에 다 못 꽂은 {world.overflow.toLocaleString()}권은 보관함에 있어요.</p>}
         <h2 className="shelfh">방 분위기</h2>

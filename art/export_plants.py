@@ -1,6 +1,6 @@
 # 식물 정원: 식물 스프라이트(public/art/plants/*.png) + 목록·심는 자리(public/art/plants.json)
 #   python3 export_plants.py            (art/ 에서 실행)
-# 10권마다 씨앗 1개. 식물마다 씨앗 값이 있고, 방마다 정해진 자리에만 심는다.
+# 식물마다 '이 책 수부터' 기준이 있고, 기준을 넘으면 방의 빈자리에 몇 개든 심을 수 있다(씨앗 없음).
 #   slot 종류: floor(바닥, size L/M) · top(책장 위·창틀·책 더미 위) · hang(천장) · wall(평평한 벽·창가) · pillar(기둥, 아이비만)
 #              rail(복층 난간) · bed(바닥 화단 자리) · sym(상징목, 방마다 하나)
 import os, json, hashlib, io, sys
@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plantcat as P
 import planttrees as T
 
-# id, 이름, 그리는 함수, 분류, 씨앗, 심는 자리, 기준점(bottom=화분 바닥 / top=매다는 끈 끝), 필요한 책 수
+# id, 이름, 그리는 함수, 분류, (안 씀), 심는 자리, 기준점(bottom=화분 바닥 / top=매다는 끈 끝), (안 씀)
+# 책 수 기준은 아래 UNLOCK(분류 안에서 목록 순서대로)
 L4 = 1000
 PLANTS = [
  # 큰 바닥 화분(씨앗 4) — 바닥 L 자리
@@ -94,6 +95,7 @@ PLANTS = [
  ('kelpcolumn', '바다 기둥 · 켈프 수조', lambda: T.kelp_column(150, 440), 'SYM', 20, 'sym', 'bottom', L4),
  ('jellygarden', '빛 해파리 정원', lambda: T.jelly_garden(320, 400), 'SYM', 20, 'symTop', 'top', L4),
 ]
+UNLOCK = {"S": [0, 0, 10, 10, 20, 20, 30, 30, 40, 40, 50, 60, 70, 80, 90, 100], "H": [10, 20, 30, 40, 60, 80, 100, 150, 200, 300], "W": [20, 40, 60, 80, 100, 150, 200, 300], "M": [30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400], "L": [110, 120, 140, 160, 180, 200, 230, 260, 300, 350, 400, 450, 500, 600, 700, 800, 900, 950], "G": [1000, 1000, 1000, 1000], "SYM": [1000, 1000, 1000]}
 CATS = [('L', '큰 화분'), ('M', '중간 화분'), ('S', '작은 화분'), ('H', '행잉'), ('W', '벽걸이'), ('G', '온실'), ('SYM', '상징목')]
 
 # ---------- 방마다 심는 자리 ----------
@@ -119,10 +121,11 @@ def export(out='../public/art', only=None):
     keep = {old[k]['img'].split('/')[-1] for k in old if k not in only} if only else set()
     for f in os.listdir(pdir):
         if f.endswith('.png') and f not in keep: os.remove(os.path.join(pdir, f))
-    items = []
+    items = []; nth = {k: 0 for k in UNLOCK}
     for pid, name, fn, cat, seeds, slot, anchor, unlock in PLANTS:
+        unlock = UNLOCK[cat][nth[cat]]; nth[cat] += 1
         if only and pid not in only and pid in old:
-            items.append(dict(old[pid], name=name, cat=cat, seeds=seeds, slot=slot, unlock=unlock)); continue
+            items.append(dict(old[pid], name=name, cat=cat, slot=slot, unlock=unlock)); continue
         s = fn(); W = s.W - 2 * s.ox; H = s.H - s.oy; cx = s.ox + W // 2
         if anchor == 'top': ax, ay = cx, s.oy
         elif anchor == 'pot': ax, ay = cx, s.oy + 12        # 책장 위에 놓고 아래로 흘러내리는 화분: 화분 바닥이 기준
@@ -130,10 +133,10 @@ def export(out='../public/art', only=None):
         bb = s.im.getbbox(); im = s.im.crop(bb); ax -= bb[0]; ay -= bb[1]
         b = io.BytesIO(); im.save(b, 'PNG', optimize=True); raw = b.getvalue()
         fn_ = f'{pid}.{hashlib.sha1(raw).hexdigest()[:8]}.png'; open(os.path.join(pdir, fn_), 'wb').write(raw)
-        it = dict(id=pid, name=name, cat=cat, seeds=seeds, slot=slot, img='plants/' + fn_, w=im.width, h=im.height, ax=ax, ay=ay, unlock=unlock)
+        it = dict(id=pid, name=name, cat=cat, slot=slot, img='plants/' + fn_, w=im.width, h=im.height, ax=ax, ay=ay, unlock=unlock)
         if anchor in ('bottom',) and slot.startswith('floor') or slot in ('sym', 'bed'): it['foot'] = foot_width(im, min(ay, im.height - 1))
         items.append(it)
-    data = dict(plants=items, cats=[dict(id=k, name=n) for k, n in CATS], slots=SLOTS, seedEvery=10)
+    data = dict(plants=items, cats=[dict(id=k, name=n) for k, n in CATS], slots=SLOTS)
     json.dump(data, open(os.path.join(out, 'plants.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     size = sum(os.path.getsize(os.path.join(pdir, f)) for f in os.listdir(pdir))
     print(f'{len(items)} plants, {size // 1024}KB')

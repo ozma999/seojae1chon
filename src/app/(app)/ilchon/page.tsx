@@ -27,10 +27,7 @@ export default function IlchonPage() {
   return (
     <div className="pad">
       <h1 className="h">일촌</h1>
-      <div className="stats two">
-        <div><b>{visits ?? '-'}</b><small>오늘 내 서재 방문</small></div>
-        <div><b>{rooms ? friends.length : '-'}</b><small>일촌 서재</small></div>
-      </div>
+      <p className="meta1">오늘 <b>{visits ?? '-'}</b>명이 내 서재에 다녀갔어요 · 일촌 <b>{rooms ? friends.length : '-'}</b>명</p>
       {reqs.length > 0 && (
         <section className="card">
           <h2>받은 일촌 신청 <span className="badge sm">{reqs.length}</span></h2>

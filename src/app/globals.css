@@ -11,7 +11,7 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--font); }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--font); word-break: keep-all; overflow-wrap: anywhere; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: inherit; }
 .app { max-width: 520px; margin: 0 auto; min-height: 100dvh; padding-bottom: 72px; }
@@ -412,3 +412,18 @@ a.btn.primary { color: var(--pri-ink); }
 .ghidden li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ghidden li span { flex: 1; min-width: 7em; }
 .ghidden .chip { margin: 0; }
+/* 식물 정원 v2: 방 그림은 화면 위에 붙어 있고(고르는 동안 자리가 보이게), 평소엔 표시 없음 */
+.gsum { margin: 0 0 8px; }
+.gsum b { font: 700 20px var(--pixel); color: var(--pri); }
+.gstick { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -16px 8px; box-shadow: 0 6px 8px -8px rgba(46, 31, 26, .4); }
+.gstick .gardenroom { margin: 0; }
+.gtap { position: absolute; inset: 0; z-index: 1; cursor: pointer; }
+.gsel { position: absolute; z-index: 1; pointer-events: none; outline: 2px dashed #fff; box-shadow: 0 0 0 2px var(--pri); border-radius: 2px; }
+.gbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 48px; padding: 4px 16px; overflow-x: auto; }
+.gbar .chip { margin: 0; flex: none; }
+.gbar .gtitle { flex: 1; min-width: 0; font-size: 14px; }
+.pcard.locked img { filter: grayscale(1) brightness(1.1); opacity: .7; }
+.meta1 { margin: 0 0 14px; color: var(--muted); }
+.meta1 b { font: 700 18px var(--pixel); color: var(--ink); }
+.towerh b { font: 700 14px var(--pixel); }
+.landing .lead { margin: 0 0 10px; color: var(--muted); max-width: 30em; }

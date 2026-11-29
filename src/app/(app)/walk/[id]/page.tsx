@@ -123,12 +123,8 @@ function FriendStats({ room, mine, books, world, now, onPick, self, rel }: {
         <p className="title">{shelfTitle(E, t)}</p>
         <small className="muted">{per ? `${per.why} — 그래서 이 칭호예요` : n < 10 ? '책이 10권을 넘으면 모으는 방식에 따라 칭호가 생겨요' : '가장 많은 장르로 정한 칭호예요'}</small>
       </section>
-      <div className="stats">
-        <div><b>{n.toLocaleString()}</b><small>권</small></div>
-        <div><b>{paper.toLocaleString()}<i>/{(n - paper).toLocaleString()}</i></b><small>종이/전자</small></div>
-        <div><b>+{now ? monthCount(E, now) : 0}</b><small>이번 달</small></div>
-        <div><b>{tower.m < 10 ? tower.m.toFixed(1) : Math.round(tower.m)}<i>m</i></b><small>쌓은 높이</small></div>
-      </div>
+      <p className="meta1"><b>{n.toLocaleString()}</b>권 · 이번 달 <b>+{now ? monthCount(E, now) : 0}</b><br />
+        <span className="small">종이 {paper.toLocaleString()} · 전자 {(n - paper).toLocaleString()} · 눕혀 쌓으면 {tower.m < 10 ? tower.m.toFixed(1) : Math.round(tower.m)}m</span></p>
       <div className="tabs3" role="tablist">
         <button role="tab" aria-selected={tab === 'picks'} onClick={() => setTab('picks')}>추천·자랑 <small>{picks.length}</small></button>
         <button role="tab" aria-selected={tab === 'books'} onClick={() => setTab('books')}>책 찾기 <small>{n.toLocaleString()}</small></button>
