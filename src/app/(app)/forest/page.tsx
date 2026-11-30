@@ -12,6 +12,7 @@ import { canUseCamera } from '@/lib/books/barcode';
 import type { BookInfo } from '@/lib/books/nl';
 import type { Forest, ForestBook, ForestLoan } from '@/lib/data/types';
 import { seriesKey } from '@/lib/books/series';
+import { Splash } from '@/components/Splash';
 
 const day = 864e5;
 const dueText = (due: number, now: number) => {
@@ -78,7 +79,7 @@ export default function ForestPage() {
   }, [scan, f]);
   const register = async (list: BookInfo[]) => { const r = await repo.forestAdd(list.map((b) => b.isbn)); await load(); return `도서관숲에 ${r.added}권 등록했어요${r.skipped ? ` (이미 있는 ${r.skipped}권 제외)` : ''}`; };
 
-  if (f === undefined) return <p className="pad muted">도서관숲을 여는 중…</p>;
+  if (f === undefined) return <Splash label="도서관숲을 여는 중" />;
   if (f === null) return <div className="pad"><h1 className="h">도서관숲</h1><p className="muted">도서관숲이 아직 준비되지 않았어요. 관리자가 DB 설정(SQL)을 실행하면 열려요.</p></div>;
   const free = (b: ForestBook) => b.copies - b.out.length;
   return (

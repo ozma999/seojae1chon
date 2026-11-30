@@ -18,11 +18,12 @@ import { monthCount, persona, seriesProgress, shelfTitle, towerInfo } from '@/li
 import { together } from '@/lib/room/together';
 import { Cover } from '@/components/Cover';
 import type { RoomBook, Genre } from '@/lib/room/types';
+import { Splash } from '@/components/Splash';
 
 /** 친구 서재 구경(읽기 전용). 책을 누르면 정보와 '내 서재에 추가' */
 // 친구 id는 요청 때 정해지므로 Suspense 안에서 읽는다(cacheComponents)
 export default function FriendRoomPage() {
-  return <Suspense fallback={<p className="pad muted">서재를 여는 중…</p>}><FriendRoom /></Suspense>;
+  return <Suspense fallback={<Splash label="일촌 서재를 여는 중" />}><FriendRoom /></Suspense>;
 }
 function FriendRoom() {
   const { id } = useParams<{ id: string }>();
@@ -57,7 +58,7 @@ function FriendRoom() {
   const theme = world?.theme;
   const lines = useMemo(() => room ? makeLines(room.entries, mine, { scene: theme ? { attic: '바다', space: '우주', manga: '도시', study: '숲' }[theme] : undefined }) : undefined, [room, mine, theme]);
   if (err) return <p className="pad err">서재를 열지 못했어요: {err}</p>;
-  if (!room || !state) return <p className="pad muted">서재를 여는 중…</p>;
+  if (!room || !state) return <Splash label="일촌 서재를 여는 중" />;
   const has = (e: LibraryEntry) => mine.some((m) => m.isbn === e.isbn);
   return (
     <div>

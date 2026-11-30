@@ -5,6 +5,7 @@ import { getRenderer, type Renderer } from '@/components/RoomCanvas';
 import { Garden } from '@/components/Garden';
 import { HAIR_TH, OUTFIT_TH, pickedTheme, pickedVar } from '@/lib/room/logic';
 import type { ItemId } from '@/lib/room/types';
+import { Splash } from '@/components/Splash';
 
 /** 꾸미기: 식물 정원 → 방 스타일 → 서재 아이템 → 머리 → 옷 → 서재 이름 */
 export default function DecoratePage() {
@@ -12,7 +13,7 @@ export default function DecoratePage() {
   const [r, setR] = useState<Renderer | null>(null);
   const [draft, setName] = useState<string | null>(null);
   useEffect(() => { getRenderer().then(setR); }, []);
-  if (!profile || !r) return <p className="pad muted">불러오는 중…</p>;
+  if (!profile || !r) return <Splash label="꾸미기를 여는 중" />;
   const n = entries.length, A = r.art.avatar, name = draft ?? profile.roomName;
   const save = (p: Parameters<typeof updateProfile>[0]) => updateProfile(p).catch((e: Error) => say(e.message));
   const toggle = (id: ItemId, on: boolean) =>

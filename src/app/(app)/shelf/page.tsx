@@ -9,6 +9,7 @@ import { thicknessMm } from '@/lib/room/logic';
 import { defaultLook } from '@/lib/room/look';
 import { monthCount, persona, seriesProgress, shelfTitle, towerInfo } from '@/lib/room/stats';
 import { useClock } from '@/hooks/useClock';
+import { Splash } from '@/components/Splash';
 
 /** 내 책장: 자랑하고 싶어지는 대시보드 + 내 책 목록 */
 export default function ShelfPage() {
@@ -18,7 +19,7 @@ export default function ShelfPage() {
   const tower = useMemo(() => towerInfo(entries), [entries]);
   const series = useMemo(() => seriesProgress(entries), [entries]);
   const [allSeries, setAllSeries] = useState(false);
-  if (!ready) return <p className="pad muted">책장을 여는 중…</p>;
+  if (!ready) return <Splash label="책장을 여는 중" />;
   const pages = entries.reduce((a, e) => a + (e.pages ?? 0), 0);
   const recent = [...entries].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12);
   return (

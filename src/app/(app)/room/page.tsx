@@ -18,6 +18,7 @@ import { Onboarding } from '@/components/Onboarding';
 import { ForestCard } from '@/components/ForestCard';
 import { DEFAULT_ROOM_NAME } from '@/lib/room/names';
 import { newlyUnlocked, unlockedCount, type PlantsData } from '@/lib/room/garden';
+import { Splash } from '@/components/Splash';
 
 const TODS: Tod[] = ['새벽', '낮', '노을', '밤'];
 
@@ -61,7 +62,7 @@ export default function RoomPage() {
     prev.current = { n, li: world.li };
   }, [world, art, plants, entries.length, say]);
 
-  if (!ready || !state || !now) return <p className="pad muted">서재를 여는 중…</p>;
+  if (!ready || !state || !now) return <Splash />;
   const n = entries.length, nx = art ? nextItem(art as never, n) : null;
   const sun = sunTimes(now), top = bragTopGenre(roomBooks);
   return (

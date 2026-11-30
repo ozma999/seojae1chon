@@ -156,7 +156,8 @@ export function RoomCanvas({ state, onWorld, onPick, cast, lines }: {
     <div className="roomwrap">
       <canvas ref={ref} onClick={click} className="room" aria-label="픽셀 서재. 책등을 누르면 책 정보가 열려요" />
       {bubbles.map((b) => <div key={b.id} className="bubble" style={{ left: b.x, top: b.y, ['--tail' as string]: `${b.tail}px` }}>{b.text}</div>)}
-      {!world && <div className="roomloading">서재를 그리는 중…</div>}
+      {/* eslint-disable-next-line @next/next/no-img-element -- 작은 심볼 */}
+      {!world && <div className="roomloading"><img src="/brand/symbol-v3.png" alt="" width={44} height={44} />서재를 그리는 중…</div>}
     </div>
   );
 }
