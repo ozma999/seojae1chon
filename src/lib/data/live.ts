@@ -5,6 +5,7 @@ import type { ItemId } from '../room/types';
 import { ENTRY_SELECT, rowToEntry, type Row } from './live-shared';
 import { supabaseBrowser } from '../supabase/client';
 import type { Forest, ForestBook, ForestLoan, GuestNote, IlchonState, InviteCode, LibraryEntry, Profile, Repo, RoomSummary, Who } from './types';
+import { isCustomIsbn } from '@/lib/books/custom';
 
 export function liveRepo(): Repo {
   const sb = supabaseBrowser();
@@ -166,14 +167,14 @@ export function liveRepo(): Repo {
     },
     async add(info, { method, format }) {
       const r = await fetch('/api/library', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ isbn: info.isbn, method, format: format ?? info.format }) });
+        body: JSON.stringify({ isbn: info.isbn, method, format: format ?? info.format, ...(isCustomIsbn(info.isbn) ? { books: [info] } : {}) }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? '추가 실패');
       return j.entry as LibraryEntry;
     },
     async addMany(infos, { method }) {
       const r = await fetch('/api/library', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ isbns: infos.map((b) => b.isbn), method }) });
+        body: JSON.stringify({ isbns: infos.map((b) => b.isbn), method, books: infos.filter((b) => isCustomIsbn(b.isbn)) }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? '추가 실패');
       return j.entries as LibraryEntry[];

@@ -3,9 +3,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLibrary } from '@/components/LibraryProvider';
 import type { BookInfo } from '@/lib/books/nl';
 import { normalizeIsbn } from '@/lib/books/isbn';
-import type { AddMethod } from '@/lib/data/types';
+import type { AddMethod, LibraryEntry } from '@/lib/data/types';
 import { GENRE_NAME } from '@/lib/room/logic';
 import { missingVols } from '@/lib/books/series';
+import { manualIsbn, setBase, setCount, splitSet } from '@/lib/books/custom';
 import { canUseCamera, getDetector } from '@/lib/books/barcode';
 import { BulkScan, PasteBulk } from '@/components/BulkAdd';
 import { PhotoScan } from '@/components/PhotoScan';
@@ -14,13 +15,17 @@ import { PhotoScan } from '@/components/PhotoScan';
 const looksLikeIsbn = (s: string) => /^[\d\s-]{10,17}[\dXx]?$/.test(s.trim()) && s.replace(/\D/g, '').length >= 10;
 
 export default function AddPage() {
-  const { lookup, add, entries, say, profile } = useLibrary();
+  const { lookup, add, addMany, remove, entries, say, profile, repo } = useLibrary();
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<BookInfo[] | null>(null);
+  const [byAuthor, setByAuthor] = useState<BookInfo[]>([]);     // 같은 말을 작가 이름으로 찾은 책(제목 결과와 겹치면 뺀다)
+  const [searched, setSearched] = useState('');                 // 결과를 보여 주는 검색어
   const [method, setMethod] = useState<AddMethod>('search');
   const [scan, setScan] = useState(false);
   const [series, setSeries] = useState<BookInfo | null>(null);
+  const [setBook, setSetBook] = useState<{ b: BookInfo; n: number } | null>(null);
+  const [manual, setManual] = useState<string | null>(null);     // 직접 등록(처음 채울 제목)
   const [bulk, setBulk] = useState<'scan' | 'paste' | 'photo' | null>(null);
   const canScan = useSyncExternalStore(() => () => {}, canUseCamera, () => false);
   const seq = useRef(0);
@@ -30,19 +35,22 @@ export default function AddPage() {
   const doneRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  /** 검색(가장 마지막 요청의 결과만 보여준다) */
+  /** 검색(가장 마지막 요청의 결과만 보여준다). 제목과 작가를 함께 찾는다 */
   const find = async (text: string, m: AddMethod, quiet = false) => {
     const t = text.trim(), isbn = normalizeIsbn(t), my = ++seq.current;
     lastQuery.current = t;
-    if (!t) { setResults(null); return; }
+    if (!t) { setResults(null); setByAuthor([]); return; }
     if (!isbn && looksLikeIsbn(t)) { if (!quiet) say('ISBN 숫자가 맞지 않아요. 책 뒷면의 13자리를 다시 확인해 주세요'); return; }
     setBusy(true);
     try {
-      const r = await lookup(isbn ? { isbn } : { title: t });
+      const [r, a] = await Promise.all([
+        lookup(isbn ? { isbn } : { title: t }),
+        !isbn && t.length >= 2 ? lookup({ author: t }).catch(() => [] as BookInfo[]) : Promise.resolve([] as BookInfo[]),
+      ]);
       if (my !== seq.current) return;
-      setMethod(m);
-      setResults(r);
-      if (!r.length && !quiet) say(isbn ? '찾지 못한 ISBN이에요' : '찾는 책이 없어요');
+      const seen = new Set(r.map((b) => b.isbn + b.format));
+      setMethod(m); setResults(r); setSearched(t);
+      setByAuthor(a.filter((b) => !seen.has(b.isbn + b.format) && (b.author ?? '').replace(/\s/g, '').includes(t.replace(/\s/g, ''))).slice(0, 30));
     } catch (e) { if (my === seq.current && !quiet) say((e as Error).message); }
     finally { if (my === seq.current) setBusy(false); }
   };
@@ -55,23 +63,58 @@ export default function AddPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  const owned = (b: BookInfo) => entries.some((e) => e.isbn === b.isbn && e.format === b.format);
-  // 기다리지 않는다: 화면에는 바로 '서재에 있음', 저장은 뒤에서(실패하면 되돌리고 알림)
-  const addOne = (b: BookInfo) => {
-    doneRef.current = true;
-    say(`『${b.title}』 서재에 꽂았어요`);
-    add(b, method).catch((e: Error) => say(`'${b.title}' 저장 실패: ${e.message}`));
+  // 세트를 권으로 나눠 꽂았으면 그 세트도 '서재에 있음'
+  const owned = (b: BookInfo) => entries.some((e) => (e.isbn === b.isbn || e.setIsbn === b.isbn) && e.format === b.format);
+  /** 꽂은 뒤 알림에 [되돌리기] — 저장이 끝나면 그 항목을 지운다 */
+  const undoable = (msg: string, saving: Promise<LibraryEntry[]>) => {
+    say(msg, { label: '되돌리기', run: () => { saving.then((es) => Promise.all(es.map((e) => remove(e.id)))).then(() => say('되돌렸어요'), (e: Error) => say(`되돌리지 못했어요: ${e.message}`)); } });
   };
+  // 기다리지 않는다: 화면에는 바로 '서재에 있음', 저장은 뒤에서(실패하면 되돌리고 알림)
+  const addOne = (b: BookInfo, m: AddMethod = method) => {
+    doneRef.current = true;
+    const saving = add(b, m).then((e) => [e]);
+    saving.catch((e: Error) => say(`『${b.title}』 저장 실패: ${e.message}`));
+    undoable(`『${b.title}』 서재에 꽂았어요`, saving);
+  };
+  const addSome = (list: BookInfo[], label: string, m: AddMethod = method) => {
+    doneRef.current = true;
+    const saving = addMany(list, m === 'barcode' ? 'search' : m);
+    saving.catch((e: Error) => say(`저장 실패: ${e.message}`));
+    undoable(label, saving);
+  };
+  /** [추가]: 세트 상품 → 권수만큼, 시리즈 낱권 → 몇 권 꽂을지 묻기, 그 밖에 → 바로 */
+  const pick = (b: BookInfo) => {
+    const n = setCount(b.title);
+    if (n) setSetBook({ b, n });
+    else if (b.series) setSeries(b);
+    else addOne(b);
+  };
+  const row = (b: BookInfo) => (
+    <li key={b.isbn + b.format}>
+      <Cover b={b} />
+      <div className="rinfo">
+        <b>{b.title}</b>
+        <span className="muted small">{[b.author, b.publisher, b.pubDate?.slice(0, 4)].filter(Boolean).join(' · ')}</span>
+        <span className="muted small">{b.pages ? `${b.pages}쪽` : '쪽수 모름'} · {b.format === 'ebook' ? '전자책' : '종이책'} · {GENRE_NAME[b.genre]}{b.genreSource === 'default' ? '(추정)' : ''}
+          {setCount(b.title) ? ` · ${setCount(b.title)}권 세트` : b.series ? ` · ${b.series} ${b.vol}권` : ''}</span>
+      </div>
+      {owned(b) ? <span className="muted small owned">✓ 서재에 있음</span> : (
+        <button className="btn primary sm" onClick={() => pick(b)}>추가</button>
+      )}
+    </li>
+  );
+  const none = results !== null && !results.length && !byAuthor.length && !busy;
+  const nospace = searched.replace(/\s+/g, '');
 
   return (
     <div className="pad">
       <h1 className="h">책 추가</h1>
       <form className="row" onSubmit={(e) => { e.preventDefault(); doneRef.current = true; inputRef.current?.blur(); find(q, 'search'); }}>
         <div className="qbox">
-          <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value.trim()) setResults(null); }}
+          <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value.trim()) { setResults(null); setByAuthor([]); } }}
             onFocus={() => { if (doneRef.current) { doneRef.current = false; setQ(''); } }}
             placeholder={results?.length ? '새로 찾을 제목·작가 또는 ISBN' : '제목·작가 또는 ISBN 13자리'} aria-label="ISBN 또는 제목" inputMode="search" enterKeyHint="search" autoComplete="off" />
-          {q && <button type="button" className="qclear" aria-label="검색어 지우기" onClick={() => { setQ(''); setResults(null); doneRef.current = false; inputRef.current?.focus(); }}>×</button>}
+          {q && <button type="button" className="qclear" aria-label="검색어 지우기" onClick={() => { setQ(''); setResults(null); setByAuthor([]); doneRef.current = false; inputRef.current?.focus(); }}>×</button>}
         </div>
         <button className="btn primary" disabled={busy}>{busy ? '찾는 중' : '찾기'}</button>
       </form>
@@ -82,23 +125,33 @@ export default function AddPage() {
       )}
       {scan && <Scanner onCode={(code) => { setScan(false); setQ(code); doneRef.current = true; find(code, 'barcode'); }} />}
       {busy && !results && <p className="muted small">찾는 중…</p>}
-      {results && (
-        <ul className="results" aria-live="polite">
-          {results.map((b) => (
-            <li key={b.isbn + b.format}>
-              <div>
-                <b>{b.title}</b>
-                <span className="muted small">{[b.author, b.publisher, b.pubDate].filter(Boolean).join(' · ')}</span>
-                <span className="muted small">{b.pages ? `${b.pages}쪽` : '쪽수 모름'} · {b.format === 'ebook' ? '전자책' : '종이책'} · {GENRE_NAME[b.genre]}{b.genreSource === 'default' ? '(추정)' : ''}{b.series ? ` · ${b.series} 시리즈 ${b.vol}권` : ''}</span>
-              </div>
-              {owned(b) ? <span className="muted small owned">✓ 서재에 있음</span> : (
-                <button className="btn primary sm" onClick={() => (b.series ? setSeries(b) : addOne(b))}>추가</button>
-              )}
-            </li>
-          ))}
-        </ul>
+      {results && results.length > 0 && (
+        <>
+          {byAuthor.length > 0 && <h2 className="rhead">제목에 &lsquo;{searched}&rsquo;</h2>}
+          <ul className="results" aria-live="polite">{results.map(row)}</ul>
+        </>
       )}
-      <p className="muted small">도서 정보 제공: Google Books · 국립중앙도서관</p>
+      {byAuthor.length > 0 && (
+        <>
+          <h2 className="rhead">작가 &lsquo;{searched}&rsquo;의 책</h2>
+          <ul className="results">{byAuthor.map(row)}</ul>
+        </>
+      )}
+      {none && (
+        <div className="nores">
+          <p><b>&lsquo;{searched}&rsquo; 검색 결과가 없어요</b></p>
+          <ul className="small muted">
+            <li>책 뒷면 바코드 아래 13자리 ISBN으로 찾으면 가장 정확해요.</li>
+            <li>부제·권 번호를 빼고 짧게 찾아 보세요.</li>
+          </ul>
+          <div className="chiprow">
+            {nospace !== searched && <button className="chip" onClick={() => { setQ(nospace); find(nospace, 'search'); }}>띄어쓰기 없이: {nospace}</button>}
+            {searched.includes(' ') && <button className="chip" onClick={() => { const w = searched.split(/\s+/)[0]; setQ(w); find(w, 'search'); }}>앞 낱말만: {searched.split(/\s+/)[0]}</button>}
+            <button className="chip primary" onClick={() => setManual(searched)}>직접 등록하기</button>
+          </div>
+        </div>
+      )}
+      <p className="muted small">도서 정보 제공: 카카오 · Google Books · 국립중앙도서관 · 찾는 책이 없으면 <button className="link inline" onClick={() => setManual(q.trim())}>직접 등록</button></p>
       <section className="card">
         <h2>한꺼번에 등록</h2>
         <p className="muted small">책이 많을 때는 모아서 한 번에 꽂아요.</p>
@@ -113,6 +166,83 @@ export default function AddPage() {
       {bulk === 'photo' && <PhotoScan onClose={() => setBulk(null)} />}
       {series && <SeriesSheet book={series} method={method} onClose={() => setSeries(null)} onOne={() => { addOne(series); setSeries(null); }}
         onSearch={(text) => { setSeries(null); setQ(text); }} />}
+      {setBook && <SetSheet book={setBook.b} n={setBook.n} repo={repo} onClose={() => setSetBook(null)}
+        onVols={(list) => { setSetBook(null); addSome(list, `『${setBase(setBook.b.title)}』 ${list.length}권을 서재에 꽂았어요`); }}
+        onOne={() => { addOne(setBook.b); setSetBook(null); }} />}
+      {manual !== null && <ManualSheet initial={manual} onClose={() => setManual(null)}
+        onSave={(b) => { setManual(null); addOne(b, 'manual'); }} />}
+    </div>
+  );
+}
+
+/** 표지 미리보기(없으면 장르 색 책 모양) */
+function Cover({ b }: { b: BookInfo }) {
+  const [bad, setBad] = useState(false);
+  const col = { lit: '#cc4a3c', sf: '#2c447e', manga: '#e8b84a', hum: '#3a6e44' }[b.genre];
+  // eslint-disable-next-line @next/next/no-img-element -- 외부 표지 썸네일
+  if (b.coverUrl && !bad) return <img className="rcover" src={b.coverUrl.replace(/^http:/, 'https:')} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
+  return <span className="rcover none" style={{ background: col }} aria-hidden><i /></span>;
+}
+
+/** 세트 상품: 권수만큼 꽂기(실제 낱권을 찾으면 그 책들, 못 찾으면 세트를 권으로 나눠서) */
+function SetSheet({ book, n, repo, onClose, onVols, onOne }: { book: BookInfo; n: number; repo: ReturnType<typeof useLibrary>['repo']; onClose: () => void; onVols: (list: BookInfo[]) => void; onOne: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const base = setBase(book.title);
+  const go = async () => {
+    setBusy(true);
+    let list: BookInfo[] | null = null;
+    try {
+      const v = await repo.seriesVolumes(base, book.publisher);
+      const pickV = new Map<number, BookInfo>();
+      for (const x of v) if (x.vol && x.vol >= 1 && x.vol <= n && x.format === book.format && !pickV.has(x.vol)) pickV.set(x.vol, x);
+      if (pickV.size === n) list = [...pickV.values()].sort((a, b) => (a.vol ?? 0) - (b.vol ?? 0));
+    } catch { /* 못 찾으면 나눠서 */ }
+    onVols(list ?? splitSet(book, n));
+  };
+  return (
+    <div className="sheetbg" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={`${base} 세트 추가`} onClick={(e) => e.stopPropagation()}>
+        <button className="x" onClick={onClose} aria-label="닫기">×</button>
+        <h3>{n}권짜리 세트예요</h3>
+        <p className="muted small">{book.title}</p>
+        <p className="small">세트 하나가 아니라 <b>{n}권</b>으로 서재에 꽂아요. 책장에도 {n}권이 꽂히고 권수에도 {n}권이 더해져요.</p>
+        <button className="btn primary" disabled={busy} onClick={go}>{busy ? '권 목록 찾는 중…' : `${n}권으로 꽂기`}</button>
+        <button className="btn ghost" disabled={busy} onClick={onOne}>세트 한 권으로 꽂기</button>
+      </div>
+    </div>
+  );
+}
+
+/** 검색에 안 나오는 책: 제목·작가·쪽수만 넣어 직접 등록 */
+function ManualSheet({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (b: BookInfo) => void }) {
+  const [f, setF] = useState({ title: initial, author: '', pages: '', format: 'paper' as 'paper' | 'ebook', genre: 'lit' as BookInfo['genre'], series: '', vol: '' });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = f.title.trim(); if (!title) return;
+    const author = f.author.trim() || null, pages = Math.min(9999, Math.max(0, parseInt(f.pages) || 0)) || null, vol = parseInt(f.vol) || null;
+    onSave({ isbn: manualIsbn(title + (vol ? ` ${vol}` : ''), author), title, author, publisher: null, pubDate: null, pages, size: 'mid', heightMm: null, hardcover: false,
+      format: f.format, series: f.series.trim() || null, vol: f.series.trim() ? vol : null, setIsbn: null, coverUrl: null, addCode: null, genre: f.genre, genreSource: 'default' });
+  };
+  return (
+    <div className="sheetbg" onClick={onClose}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label="직접 등록" onClick={(e) => e.stopPropagation()} onSubmit={save}>
+        <button type="button" className="x" onClick={onClose} aria-label="닫기">×</button>
+        <h3>직접 등록</h3>
+        <p className="muted small">검색에 안 나오는 책(오래된 책·독립출판물 등)을 등록해요. 쪽수를 넣으면 책등 두께가 맞아요.</p>
+        <label className="field">제목<input value={f.title} onChange={set('title')} required maxLength={200} autoFocus /></label>
+        <label className="field">작가<input value={f.author} onChange={set('author')} maxLength={120} /></label>
+        <div className="row2f">
+          <label className="field">쪽수<input value={f.pages} onChange={set('pages')} inputMode="numeric" placeholder="예: 320" /></label>
+          <label className="field">형태<select value={f.format} onChange={set('format')}><option value="paper">종이책</option><option value="ebook">전자책</option></select></label>
+          <label className="field">장르<select value={f.genre} onChange={set('genre')}>{(Object.keys(GENRE_NAME) as BookInfo['genre'][]).map((g) => <option key={g} value={g}>{GENRE_NAME[g]}</option>)}</select></label>
+        </div>
+        <div className="row2f">
+          <label className="field">시리즈(선택)<input value={f.series} onChange={set('series')} maxLength={120} /></label>
+          <label className="field">권<input value={f.vol} onChange={set('vol')} inputMode="numeric" /></label>
+        </div>
+        <button className="btn primary" disabled={!f.title.trim()}>서재에 꽂기</button>
+      </form>
     </div>
   );
 }

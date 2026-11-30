@@ -9,6 +9,7 @@ import { isLive } from '@/lib/supabase/env';
 import { defaultLook } from '@/lib/room/look';
 import type { ArtManifest, RoomBook, Tod } from '@/lib/room/types';
 import { pickLevel } from '@/lib/room/logic';
+import { expandSets } from '@/lib/books/custom';
 
 /** 서버 저장 전 화면에 먼저 보여줄 항목 */
 const tempEntry = (b: BookInfo, method: AddMethod): LibraryEntry => ({
@@ -34,9 +35,11 @@ interface Ctx {
   bragSlots: number;
   setTod: (t: Tod | null) => void;
   toast: string | null;
+  /** 알림 옆 버튼(예: 되돌리기) */
+  toastAction: { label: string; run: () => void } | null;
   /** 뒤에서 진행 중인 작업(시리즈 꽂기 등) */
   jobs: { id: number; label: string }[];
-  say: (msg: string) => void;
+  say: (msg: string, action?: { label: string; run: () => void }) => void;
   reload: () => Promise<void>;
   lookup: Repo['lookup'];
   add: (b: BookInfo, method: AddMethod, format?: 'paper' | 'ebook') => Promise<LibraryEntry>;
@@ -63,15 +66,17 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [tod, setTod] = useState<Tod | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
   const [jobs, setJobs] = useState<{ id: number; label: string }[]>([]);
   const jobSeq = useRef(0);
   const [art, setArt] = useState<ArtManifest | null>(null);
   useEffect(() => { fetch('/art/manifest.json').then((r) => r.json()).then(setArt, () => {}); }, []);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const say = useCallback((m: string) => {
-    setToast(m);
+  const say = useCallback((m: string, action?: { label: string; run: () => void }) => {
+    setToast(m); setToastAction(action ?? null);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(null), 2400);
+    // 버튼이 있으면 누를 시간을 더 준다
+    timer.current = setTimeout(() => { setToast(null); setToastAction(null); }, action ? 5000 : 2400);
   }, []);
   const reload = useCallback(async () => {
     try {
@@ -135,7 +140,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   const roomBooks = useMemo(() => entries.map(toRoomBook), [entries]);
   const value: Ctx = {
-    mode: repo.mode, repo, ready, jobs, error, profile, entries, tod, setTod, toast, say, reload, news, refreshNews,
+    mode: repo.mode, repo, ready, jobs, error, profile, entries, tod, setTod, toast, toastAction, say, reload, news, refreshNews,
     roomBooks,
     bragSlots: useMemo(() => (art ? art.levels[pickLevel(art, roomBooks).li].brag.reduce((a, b) => a + b[2], 0) : 3), [art, roomBooks]),
     lookup: repo.lookup,
@@ -152,7 +157,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         throw err;
       }
     },
-    addMany: async (books, method) => {
+    addMany: async (input, method) => {
+      const books = expandSets(input);   // 세트 상품은 권수만큼
       const temps = books.map((b) => tempEntry(b, method));
       setEntries((x) => [...x, ...temps.filter((t) => !x.some((y) => y.isbn === t.isbn && y.format === t.format))]);
       const id = ++jobSeq.current;

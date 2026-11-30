@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from './LibraryProvider';
 
 export function Toast() {
-  const { toast, mode, error, jobs } = useLibrary();
+  const { toast, toastAction, say, mode, error, jobs } = useLibrary();
   const [small, setSmall] = useState(false);
   const pill = useRef<HTMLDivElement>(null);
   const job = jobs[jobs.length - 1];
@@ -23,7 +23,10 @@ export function Toast() {
           <span className="spin" aria-hidden />{!small && <span>{job.label}{jobs.length > 1 ? ` 외 ${jobs.length - 1}건` : ''}</span>}
         </div>
       )}
-      <div className={'toast' + (toast ? ' on' : '')} role="status" aria-live="polite">{toast}</div>
+      <div className={'toast' + (toast ? ' on' : '') + (toastAction ? ' act' : '')} role="status" aria-live="polite">
+        <span>{toast}</span>
+        {toast && toastAction && <button onClick={() => { const a = toastAction; say('되돌리는 중…'); a.run(); }}>{toastAction.label}</button>}
+      </div>
     </>
   );
 }

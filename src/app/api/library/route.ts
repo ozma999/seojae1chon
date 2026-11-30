@@ -3,9 +3,11 @@ import { supabaseServer, supabaseService } from '@/lib/supabase/server';
 import { bookToRow, lookupBooks, upsertBooks, withPages } from '@/lib/books/store';
 import { ENTRY_SELECT, rowToEntry, type Row } from '@/lib/data/live-shared';
 import { normalizeIsbn } from '@/lib/books/isbn';
+import { isCustomIsbn } from '@/lib/books/custom';
 
 /**
  * 내 서재에 책 추가(한 권: {isbn}, 여러 권: {isbns}).
+ * 실제 ISBN이 없는 책(세트를 권으로 나눈 책·직접 등록한 책)은 0으로 시작하는 자체 번호 + {books: [서지]}로 함께 보낸다.
  * 빠르게: 서지 캐시에 있으면 바로 꽂고, 쪽수 보충(구글)은 응답을 보낸 뒤(after) 한다.
  */
 export async function POST(req: NextRequest) {
@@ -24,7 +26,27 @@ export async function POST(req: NextRequest) {
   // 1) 서지 캐시에 없는 책만 찾아서 저장
   const { data: have } = await svc.from('books').select('isbn,pages').in('isbn', isbns);
   const cached = new Map((have ?? []).map((r) => [r.isbn as string, r.pages as number | null]));
-  const missing = isbns.filter((i) => !cached.has(i));
+  // 자체 번호 책: 보낸 서지를 다듬어 저장(이미 있으면 그대로 — 남이 만든 행을 덮어쓰지 않는다)
+  const given = new Map<string, Record<string, unknown>>();
+  for (const b of (Array.isArray(body.books) ? body.books : []).slice(0, 200)) if (b && typeof b.isbn === 'string' && isCustomIsbn(b.isbn)) given.set(b.isbn, b);
+  const str = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+  const customRows = isbns.filter((i) => isCustomIsbn(i) && !cached.has(i) && given.has(i)).map((i) => {
+    const b = given.get(i)!, pages = Number(b.pages), vol = Number(b.vol);
+    return {
+      isbn: i, title: str(b.title, 200) ?? '제목 없음', author: str(b.author, 120), publisher: str(b.publisher, 80), pub_date: str(b.pubDate, 10),
+      pages: Number.isInteger(pages) && pages >= 1 && pages <= 9999 ? pages : null, format: b.format === 'ebook' ? 'ebook' : 'paper',
+      series: str(b.series, 120), vol: Number.isInteger(vol) && vol > 0 && vol < 1000 ? vol : null,
+      set_isbn: typeof b.setIsbn === 'string' && /^\d{13}$/.test(b.setIsbn) ? b.setIsbn : null,
+      cover_url: typeof b.coverUrl === 'string' && /^https:\/\//.test(b.coverUrl) ? b.coverUrl.slice(0, 500) : null,
+      genre: ['lit', 'sf', 'manga', 'hum'].includes(b.genre as string) ? b.genre : 'lit', genre_source: 'default', source: 'manual',
+    };
+  });
+  if (customRows.length) {
+    const { error: ce } = await svc.from('books').upsert(customRows, { onConflict: 'isbn', ignoreDuplicates: true });
+    if (ce) return NextResponse.json({ error: ce.message }, { status: 400 });
+    customRows.forEach((r) => cached.set(r.isbn, r.pages));
+  }
+  const missing = isbns.filter((i) => !cached.has(i) && !isCustomIsbn(i));
   for (const i of missing) {
     const { books } = await lookupBooks({ isbn: i }).catch(() => ({ books: [] }));
     const b = books.find((x) => x.isbn === i);
