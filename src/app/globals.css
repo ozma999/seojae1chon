@@ -440,3 +440,6 @@ a.btn.primary { color: var(--pri-ink); }
 @media (prefers-reduced-motion: reduce) { .splash { animation: none; opacity: 1; } .splash .dots i { animation: none; } }
 .roomloading { gap: 8px; align-content: center; font: 13px var(--pixel); color: var(--line); }
 .roomloading img { display: block; margin: 0 auto; opacity: .9; }
+.qbox { position: relative; flex: 1; display: flex; }
+.qbox input { flex: 1; padding-right: 40px; }
+.qclear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }

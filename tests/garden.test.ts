@@ -65,4 +65,9 @@ describe('식물 정원', () => {
     const [a, b] = placeGarden(d2, 0, [{ p: 's', s: 'top0' }, { p: 's', s: 'top1' }]);
     expect([a.layer, b.layer, b.base]).toEqual(['back', 'floor', 75.5]);
   });
+  it('방마다 따로 그린 판이 있으면 그 방에선 그 판을 쓴다', () => {
+    const d2: PlantsData = { ...data, plants: data.plants.map((p) => (p.id === 'tree' ? { ...p, lv: { '1': { img: 'small.png', w: 200, h: 200, ax: 100, ay: 198 } } } : p)) };
+    const [t] = placeGarden(d2, 1, [{ p: 'tree', s: 'sym0' }]);
+    expect([t.plant.img, t.x, t.y]).toEqual(['small.png', 100, 102]);
+  });
 });

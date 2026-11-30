@@ -25,6 +25,10 @@ export default function AddPage() {
   const canScan = useSyncExternalStore(() => () => {}, canUseCamera, () => false);
   const seq = useRef(0);
   const lastQuery = useRef('');   // 바코드·찾기 버튼으로 이미 검색한 말은 자동완성이 다시 부르지 않게
+  // 찾기·바코드로 검색했거나 책을 꽂은 뒤 검색창을 다시 누르면 비워 준다(이전 제목을 지울 필요 없게).
+  // 자동완성만 뜬 상태(아직 치는 중)에서는 비우지 않는다
+  const doneRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   /** 검색(가장 마지막 요청의 결과만 보여준다) */
   const find = async (text: string, m: AddMethod, quiet = false) => {
@@ -54,16 +58,21 @@ export default function AddPage() {
   const owned = (b: BookInfo) => entries.some((e) => e.isbn === b.isbn && e.format === b.format);
   // 기다리지 않는다: 화면에는 바로 '서재에 있음', 저장은 뒤에서(실패하면 되돌리고 알림)
   const addOne = (b: BookInfo) => {
-    say(`'${b.title}'을(를) 서재에 꽂았어요`);
+    doneRef.current = true;
+    say(`『${b.title}』 서재에 꽂았어요`);
     add(b, method).catch((e: Error) => say(`'${b.title}' 저장 실패: ${e.message}`));
   };
 
   return (
     <div className="pad">
       <h1 className="h">책 추가</h1>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); find(q, 'search'); }}>
-        <input value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value.trim()) setResults(null); }}
-          placeholder="제목·작가 또는 ISBN 13자리" aria-label="ISBN 또는 제목" inputMode="search" autoComplete="off" />
+      <form className="row" onSubmit={(e) => { e.preventDefault(); doneRef.current = true; inputRef.current?.blur(); find(q, 'search'); }}>
+        <div className="qbox">
+          <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value.trim()) setResults(null); }}
+            onFocus={() => { if (doneRef.current) { doneRef.current = false; setQ(''); } }}
+            placeholder={results?.length ? '새로 찾을 제목·작가 또는 ISBN' : '제목·작가 또는 ISBN 13자리'} aria-label="ISBN 또는 제목" inputMode="search" enterKeyHint="search" autoComplete="off" />
+          {q && <button type="button" className="qclear" aria-label="검색어 지우기" onClick={() => { setQ(''); setResults(null); doneRef.current = false; inputRef.current?.focus(); }}>×</button>}
+        </div>
         <button className="btn primary" disabled={busy}>{busy ? '찾는 중' : '찾기'}</button>
       </form>
       {canScan ? (
@@ -71,7 +80,7 @@ export default function AddPage() {
       ) : (
         <p className="muted small">이 브라우저에서는 카메라를 쓸 수 없어요. 제목을 치거나 책 뒷면의 ISBN 13자리를 입력해 주세요.</p>
       )}
-      {scan && <Scanner onCode={(code) => { setScan(false); setQ(code); find(code, 'barcode'); }} />}
+      {scan && <Scanner onCode={(code) => { setScan(false); setQ(code); doneRef.current = true; find(code, 'barcode'); }} />}
       {busy && !results && <p className="muted small">찾는 중…</p>}
       {results && (
         <ul className="results" aria-live="polite">

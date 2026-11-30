@@ -17,6 +17,8 @@ export interface PlantDef {
   unlock: number;
   /** 바닥 식물의 화분 폭(캐릭터가 피해 간다) */
   foot?: number;
+  /** 방(레벨 번호)마다 따로 그린 판 — 천장이 낮은 큰 서재용 작은 상징목 등 */
+  lv?: Record<string, Pick<PlantDef, 'img' | 'w' | 'h' | 'ax' | 'ay' | 'foot'>>;
 }
 type XY = [number, number];
 export interface LevelSlots {
@@ -67,7 +69,8 @@ export function placeGarden(data: PlantsData, li: number, g: GardenEntry[]): Pla
   const slots = new Map(levelSlots(data, li).map((s) => [s.key, s])), defs = new Map(data.plants.map((p) => [p.id, p]));
   const used = new Set<string>(), out: PlantDraw[] = [];
   for (const e of g) {
-    const p = defs.get(e.p), s = slots.get(e.s);
+    const base = defs.get(e.p), s = slots.get(e.s);
+    const p = base?.lv?.[String(li)] ? { ...base, ...base.lv[String(li)] } : base;
     if (!p || !s || used.has(s.key) || !fits(p, s)) continue;
     used.add(s.key);
     const topAnchor = p.slot === 'hang' || p.slot === 'railTop' || p.slot === 'symTop';

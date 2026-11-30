@@ -4,6 +4,7 @@
 #   slot 종류: floor(바닥, size L/M) · top(책장 위·창틀·책 더미 위) · hang(천장) · wall(평평한 벽·창가) · pillar(기둥, 아이비만)
 #              rail(복층 난간) · bed(바닥 화단 자리) · sym(상징목, 방마다 하나)
 import os, json, hashlib, io, sys
+from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plantcat as P
 import planttrees as T
@@ -95,7 +96,9 @@ PLANTS = [
  ('kelpcolumn', '바다 기둥 · 켈프 수조', lambda: T.kelp_column(150, 440), 'SYM', 20, 'sym', 'bottom', L4),
  ('jellygarden', '빛 해파리 정원', lambda: T.jelly_garden(320, 400), 'SYM', 20, 'symTop', 'top', L4),
 ]
-UNLOCK = {"S": [0, 0, 10, 10, 20, 20, 30, 30, 40, 40, 50, 60, 70, 80, 90, 100], "H": [10, 20, 30, 40, 60, 80, 100, 150, 200, 300], "W": [20, 40, 60, 80, 100, 150, 200, 300], "M": [30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400], "L": [110, 120, 140, 160, 180, 200, 230, 260, 300, 350, 400, 450, 500, 600, 700, 800, 900, 950], "G": [1000, 1000, 1000, 1000], "SYM": [1000, 1000, 1000]}
+UNLOCK = {"S": [0, 0, 10, 10, 20, 20, 30, 30, 40, 40, 50, 60, 70, 80, 90, 100], "H": [10, 20, 30, 40, 60, 80, 100, 150, 200, 300], "W": [20, 40, 60, 80, 100, 150, 200, 300], "M": [30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400], "L": [110, 120, 140, 160, 180, 200, 230, 260, 300, 350, 400, 450, 500, 600, 700, 800, 900, 950], "G": [1000, 1000, 1000, 1000], "SYM": [800, 800, 800]}
+# 상징목은 800권(큰 서재)부터: 큰 서재에는 천장이 낮아 작게 그린 판을 따로 쓴다 {레벨 번호: 그리는 함수}
+SMALL = {'banyan': {2: lambda: T.banyan(330, 300)}, 'kelpcolumn': {2: lambda: T.kelp_column(120, 300)}, 'jellygarden': {2: lambda: T.jelly_garden(250, 270)}}
 CATS = [('L', '큰 화분'), ('M', '중간 화분'), ('S', '작은 화분'), ('H', '행잉'), ('W', '벽걸이'), ('G', '온실'), ('SYM', '상징목')]
 
 # ---------- 방마다 심는 자리 ----------
@@ -105,7 +108,7 @@ CATS = [('L', '큰 화분'), ('M', '중간 화분'), ('S', '작은 화분'), ('H
 SLOTS = [
  dict(floor=[[256, 152, 'M'], [108, 146, 'M'], [184, 146, 'M'], [20, 214, 'M'], [232, 214, 'M']], top=[[200, 56], [226, 56], [132, 84], [156, 84]], hang=[[112, 12], [176, 12]], wall=[[144, 120]]),
  dict(floor=[[14, 214, 'L'], [370, 214, 'L'], [300, 248, 'L'], [130, 204, 'M'], [262, 204, 'M'], [30, 286, 'M'], [356, 286, 'M'], [70, 214, 'M']], top=[[122, 40], [146, 40], [240, 40], [264, 40], [288, 40], [180, 92], [204, 92]], hang=[[162, 12], [222, 12], [330, 14], [60, 14]], wall=[[192, 154]]),
- dict(floor=[[30, 300, 'L'], [482, 300, 'L'], [120, 282, 'L'], [420, 282, 'L'], [40, 382, 'L'], [472, 382, 'L'], [330, 280, 'M'], [205, 280, 'M'], [130, 378, 'M'], [380, 380, 'M']], top=[[238, 240], [278, 240]], hang=[[120, 23], [170, 23], [340, 23], [400, 23], [30, 30], [482, 30]], wall=[[258, 226]], pillar=[[227, 266], [285, 266]]),
+ dict(floor=[[30, 300, 'L'], [482, 300, 'L'], [120, 282, 'L'], [420, 282, 'L'], [40, 382, 'L'], [472, 382, 'L'], [330, 280, 'M'], [205, 280, 'M'], [130, 378, 'M'], [380, 380, 'M']], top=[[238, 240], [278, 240]], hang=[[120, 23], [170, 23], [340, 23], [400, 23], [30, 30], [482, 30]], wall=[[258, 226]], pillar=[[227, 266], [285, 266]], sym=[[256, 300, 16]]),
  dict(floor=[[92, 426, 'L'], [690, 428, 'L'], [176, 422, 'L'], [604, 422, 'L'], [262, 426, 'L'], [500, 426, 'L'], [40, 500, 'L'], [744, 500, 'L'], [36, 574, 'L'], [744, 574, 'L'], [330, 574, 'M'], [470, 574, 'M']], top=[[262, 481, 502], [611, 506, 522], [358, 374], [410, 374]], hang=[[40, 28], [100, 18], [155, 18], [290, 18], [480, 18], [615, 18], [670, 18], [728, 28]], wall=[[384, 372]], pillar=[[335, 404], [433, 404], [335, 206], [433, 206]], rail=[[94, 188], [144, 188], [194, 188], [464, 188], [514, 188], [628, 188], [678, 188]], bed=[[150, 568], [640, 572]], sym=[[384, 446, 8]]),
 ]
 
@@ -114,11 +117,19 @@ def foot_width(im, ay):
     a = im.split()[3].load(); xs = [x for y in range(max(0, ay - 3), ay + 1) for x in range(im.width) if a[x, y]]
     return (max(xs) - min(xs) + 1) if xs else im.width // 3
 
+def render_one(fn, anchor, name, pdir):
+    s = fn(); W = s.W - 2 * s.ox; H = s.H - s.oy; cx = s.ox + W // 2
+    ax, ay = (cx, s.oy) if anchor == 'top' else (cx, s.oy + H - 2)
+    bb = s.im.getbbox(); im = s.im.crop(bb); ax -= bb[0]; ay -= bb[1]
+    b = io.BytesIO(); im.save(b, 'PNG', optimize=True); raw = b.getvalue()
+    f = f'{name}.{hashlib.sha1(raw).hexdigest()[:8]}.png'; open(os.path.join(pdir, f), 'wb').write(raw)
+    return dict(img='plants/' + f, w=im.width, h=im.height, ax=ax, ay=ay)
+
 def export(out='../public/art', only=None):
     """only: 이 식물만 다시 그린다(나머지는 기존 plants.json·그림 그대로)"""
     pdir = os.path.join(out, 'plants'); os.makedirs(pdir, exist_ok=True)
     old = {p['id']: p for p in json.load(open(os.path.join(out, 'plants.json'), encoding='utf-8'))['plants']} if only else {}
-    keep = {old[k]['img'].split('/')[-1] for k in old if k not in only} if only else set()
+    keep = {v['img'].split('/')[-1] for k in old if k not in only for v in [old[k], *old[k].get('lv', {}).values()]} if only else set()
     for f in os.listdir(pdir):
         if f.endswith('.png') and f not in keep: os.remove(os.path.join(pdir, f))
     items = []; nth = {k: 0 for k in UNLOCK}
@@ -135,6 +146,10 @@ def export(out='../public/art', only=None):
         fn_ = f'{pid}.{hashlib.sha1(raw).hexdigest()[:8]}.png'; open(os.path.join(pdir, fn_), 'wb').write(raw)
         it = dict(id=pid, name=name, cat=cat, slot=slot, img='plants/' + fn_, w=im.width, h=im.height, ax=ax, ay=ay, unlock=unlock)
         if anchor in ('bottom',) and slot.startswith('floor') or slot in ('sym', 'bed'): it['foot'] = foot_width(im, min(ay, im.height - 1))
+        for li, sfn in SMALL.get(pid, {}).items():
+            v = render_one(sfn, anchor, f'{pid}-lv{li + 1}', pdir)
+            if slot == 'sym': v['foot'] = foot_width(Image.open(os.path.join(pdir, v['img'].split('/')[-1])), v['ay'])
+            it.setdefault('lv', {})[str(li)] = v
         items.append(it)
     data = dict(plants=items, cats=[dict(id=k, name=n) for k, n in CATS], slots=SLOTS)
     json.dump(data, open(os.path.join(out, 'plants.json'), 'w', encoding='utf-8'), ensure_ascii=False)
