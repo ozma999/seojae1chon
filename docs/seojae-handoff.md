@@ -206,6 +206,7 @@ pixel-library-plan.html(기획서 v0.6 + 프로토타입)과 seojae-art-src 폴�
   꾸미기에서 식물을 고르면 화면 위에 붙은 방 그림에 자리(+)가 뜨고, 방에 심은 식물을 바로 눌러 옮기기·치우기. 평소엔 방 그림 위에 표시 없음. 상징목은 방마다 하나.
   저장은 `profiles.picks.garden = "식물id@자리키,..."`(새 DB 칸 없음, 일촌 방문에도 그대로 보임). 규칙 `src/lib/room/garden.ts`, 화면 `src/components/Garden.tsx`, 책 수 기준은 `art/export_plants.py`의 UNLOCK.
   예전 50권 '화분' 아이템은 앱에서 뺐다(render.ts loadArt에서 걸러 냄). 지금 방에 맞는 자리가 없는 식물은 꾸미기에 '보관 중'으로 보여 빈자리로 옮기거나 뽑을 수 있다. 식물 몇 개만 다시 그릴 땐 `python3 export_plants.py id1,id2`.
+- **같이 읽기 이벤트**(v0.9, `docs/plan-together-reading.md`): 서재 방 아래 배너 → `/events/[slug]` 권 탭·컷 2열(인기/최신)·안 읽은 권 잠금 → 컷 올리기(사진에서 칸만 끌어 자르기, 1280px WebP) → 컷 보기(공감 웃김·울컥·최애·어이없, 댓글·대댓글 1단계, 신고 3번 자동 숨김, 관리자 숨기기). 이미지 = Supabase Storage 비공개 버킷 `event-cuts`(서명 주소). 만들기는 관리자(`event_admins`), 보기는 회원 전체. 첫 이벤트 「나나」 12.7~12.20
 - **일촌**: 받은 일촌 신청(수락·거절), 서재산책(일촌만), 초대 코드·내 서재 링크, 공유 카드 4종
 - **일촌 서재**: 일촌 신청 버튼, 칭호·숫자 → 탭 [추천·자랑 | 책 찾기 | 방명록], 우리 사이(취향 겹침 %·이 서재에만 있는 책), 빌려 달라고 하기(방명록에 남음), 내 캐릭터가 놀러 가 말풍선
 
@@ -213,7 +214,7 @@ pixel-library-plan.html(기획서 v0.6 + 프로토타입)과 seojae-art-src 폴�
 서로 초대한 사이 · 둘 다 태초가족 · 일촌 신청을 수락한 사이. 서재산책 목록과 방명록 쓰기는 일촌만. 서재 링크는 로그인한 누구나 열 수 있음(거기서 신청).
 
 ### DB 마이그레이션(Supabase SQL Editor에서 순서대로)
-`supabase/migrations/` 파일 이름순. 최근: `20261124000000_invite_fix` · `20261125000000_photo_scans` · `20261126000000_social`. 로컬 검증: `bash supabase/tests/run_local.sh`.
+`supabase/migrations/` 파일 이름순. 최근: `20261126000000_social` · `20261127000000_forest` · `20261128000000_forest_rules` · `20261203000000_read_together`(같이 읽기). 로컬 검증: `bash supabase/tests/run_local.sh`.
 
 ### 환경 변수(Vercel)
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `KAKAO_REST_KEY`, `GOOGLE_BOOKS_KEY`, `ANTHROPIC_API_KEY`(장르 AI 분류·사진 등록).
@@ -223,4 +224,4 @@ pixel-library-plan.html(기획서 v0.6 + 프로토타입)과 seojae-art-src 폴�
 식물: `python3 export_plants.py`(약 4분) → `public/art/plants/*.png` + `plants.json`. 식물 그림은 `plantcat.py`(72종)·`planttrees.py`(상징목), 도트 규칙(잎마다 외곽선·3톤·점선 그림자)은 `plantpx.py`, 방마다 심는 자리는 `export_plants.py`의 SLOTS(벽걸이 액자류는 평평한 벽, 벽 아이비는 기둥 자리에만).
 
 ### 남은 일
-사진 등록 모델 비교(키 준비 후 `scripts/photo-bakeoff.mts`), 상징목 꾸미기(장식·조명 등), 위층 빈 책장 칸 화분 자리, 나머지 꾸미기 물건 모양, 캐릭터 동작 추가(책 읽기·손 흔들기), 오류 알림 연결, 화면 단위 자동 테스트.
+같이 읽기 2·3차(답글 새 소식 알림, 관리 화면, 명장면 모아 보기, 참여 기념 포스터), 사진 등록 모델 비교(키 준비 후 `scripts/photo-bakeoff.mts`), 상징목 꾸미기(장식·조명 등), 위층 빈 책장 칸 화분 자리, 나머지 꾸미기 물건 모양, 캐릭터 동작 추가(책 읽기·손 흔들기), 오류 알림 연결, 화면 단위 자동 테스트.

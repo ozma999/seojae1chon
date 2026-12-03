@@ -177,3 +177,48 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 insert into public.library_books (library_id, isbn) select id, '9788901234567' from public.libraries where slug = 'forest';
 reset role;
 \echo FOREST TESTS PASSED
+
+-- ---------- 같이 읽기 이벤트 ----------
+reset role;
+insert into public.event_admins (user_id) values ('00000000-0000-0000-0000-00000000000a');
+insert into public.events (slug, title, vols, starts_at, ends_at) values ('live-test', '테스트 같이 보기', 3, now() - interval '1 hour', now() + interval '1 day'),
+  ('old-test', '지난 이벤트', 3, now() - interval '10 days', now() - interval '1 day');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select pg_temp.expect_fail($$insert into public.events (slug, title, starts_at, ends_at) values ('mine', 'x', now(), now() + interval '1 day')$$, '일반 회원 이벤트 만들기');
+select pg_temp.expect_fail($$insert into public.event_posts (event_id, vol, image_path, w, h, caption) select id, 1, 'p', 1, 1, 'x' from public.events where slug = 'live-test'$$, '참여 전 컷 올리기');
+insert into public.event_members (event_id, read_vol) select id, 2 from public.events where slug = 'live-test';
+insert into public.event_posts (event_id, vol, image_path, w, h, caption) select id, 1, 'e/1.webp', 10, 10, '좋았던 장면' from public.events where slug = 'live-test';
+select pg_temp.expect_fail($$insert into public.event_posts (event_id, vol, image_path, w, h, caption) select id, 9, 'p', 1, 1, 'x' from public.events where slug = 'live-test'$$, '없는 권');
+insert into public.event_members (event_id) select id from public.events where slug = 'old-test';
+select pg_temp.expect_fail($$insert into public.event_posts (event_id, vol, image_path, w, h, caption) select id, 1, 'p', 1, 1, 'x' from public.events where slug = 'old-test'$$, '끝난 이벤트에 올리기');
+select pg_temp.expect_fail($$update public.event_posts set hidden = true$$, '본인이 숨김 바꾸기');
+update public.event_posts set caption = '정말 좋았던 장면';
+-- 댓글·답글(1단계)
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+insert into public.event_comments (post_id, body) select id, '저도요' from public.event_posts limit 1;
+insert into public.event_comments (post_id, parent_id, body) select post_id, id, '그쵸' from public.event_comments limit 1;
+select pg_temp.expect_fail($$insert into public.event_comments (post_id, parent_id, body) select post_id, id, '답글의 답글' from public.event_comments where parent_id is not null limit 1$$, '답글의 답글');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+do $$ declare n int; begin update public.event_comments set deleted = true where parent_id is null; get diagnostics n = row_count; assert n = 0, '남의 댓글은 못 지움'; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+insert into public.event_reacts (post_id, kind) select id, 'wtf' from public.event_posts limit 1;
+update public.event_reacts set kind = 'lol';
+select pg_temp.expect_fail($$insert into public.event_reacts (post_id, kind) select id, 'meh' from public.event_posts limit 1$$, '없는 공감');
+-- 신고 3번 → 자동 숨김 → 다른 회원에게 안 보임
+insert into public.event_reports (post_id) select id from public.event_posts limit 1;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.event_reports (post_id) select id from public.event_posts limit 1;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.event_reports (post_id) select id from public.event_posts limit 1;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+do $$ begin assert (select count(*) from public.event_posts) = 0, '숨긴 컷은 안 보임'; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+do $$ begin assert (select count(*) from public.event_posts) = 1, '본인은 보임'; end $$;
+-- 관리자: 다시 보이게
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+update public.event_posts set hidden = false;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+do $$ begin assert (select count(*) from public.event_posts) = 1, '관리자가 되살림'; end $$;
+reset role;
+\echo EVENT TESTS PASSED

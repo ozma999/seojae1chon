@@ -16,6 +16,7 @@ import { NameSheet } from '@/components/NameSheet';
 import { Guestbook } from '@/components/Guestbook';
 import { Onboarding } from '@/components/Onboarding';
 import { ForestCard } from '@/components/ForestCard';
+import { EventBanner } from '@/components/events/EventBanner';
 import { DEFAULT_ROOM_NAME } from '@/lib/room/names';
 import { newlyUnlocked, unlockedCount, type PlantsData } from '@/lib/room/garden';
 import { Splash } from '@/components/Splash';
@@ -80,6 +81,7 @@ export default function RoomPage() {
         <Link href="/shelf#search">내 책 찾기</Link>
         <Link href="/ilchon">서재산책</Link>
       </nav>
+      <EventBanner />
       <section className="pad">
         <Onboarding />
         <div className="tally">
