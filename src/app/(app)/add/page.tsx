@@ -7,11 +7,14 @@ import type { AddMethod, LibraryEntry } from '@/lib/data/types';
 import { GENRE_NAME } from '@/lib/room/logic';
 import { missingVols } from '@/lib/books/series';
 import { manualIsbn, setBase, setCount, splitSet } from '@/lib/books/custom';
+import { editionKey, editionLabel, groupEditions } from '@/lib/books/editions';
+import { BookSheet } from '@/components/BookSheet';
 import { canUseCamera, getDetector } from '@/lib/books/barcode';
 import { BulkScan, PasteBulk } from '@/components/BulkAdd';
 import { PhotoScan } from '@/components/PhotoScan';
 
 
+const RECENT_KEY = 'seojae-recent-search';
 const looksLikeIsbn = (s: string) => /^[\d\s-]{10,17}[\dXx]?$/.test(s.trim()) && s.replace(/\D/g, '').length >= 10;
 
 export default function AddPage() {
@@ -34,37 +37,13 @@ export default function AddPage() {
   // 자동완성만 뜬 상태(아직 치는 중)에서는 비우지 않는다
   const doneRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [edSel, setEdSel] = useState<Record<string, string>>({});   // 묶음마다 고른 판(isbn+형태)
+  const [openEntry, setOpenEntry] = useState<LibraryEntry | null>(null);
+  // 최근 검색어(이 기기에만, 5개)
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => { queueMicrotask(() => { try { setRecent(JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')); } catch { /* 없음 */ } }); }, []);
+  const remember = (t: string) => setRecent((r) => { const n = [t, ...r.filter((x) => x !== t)].slice(0, 5); localStorage.setItem(RECENT_KEY, JSON.stringify(n)); return n; });
 
-  /** 검색(가장 마지막 요청의 결과만 보여준다). 제목과 작가를 함께 찾는다 */
-  const find = async (text: string, m: AddMethod, quiet = false) => {
-    const t = text.trim(), isbn = normalizeIsbn(t), my = ++seq.current;
-    lastQuery.current = t;
-    if (!t) { setResults(null); setByAuthor([]); return; }
-    if (!isbn && looksLikeIsbn(t)) { if (!quiet) say('ISBN 숫자가 맞지 않아요. 책 뒷면의 13자리를 다시 확인해 주세요'); return; }
-    setBusy(true);
-    try {
-      const [r, a] = await Promise.all([
-        lookup(isbn ? { isbn } : { title: t }),
-        !isbn && t.length >= 2 ? lookup({ author: t }).catch(() => [] as BookInfo[]) : Promise.resolve([] as BookInfo[]),
-      ]);
-      if (my !== seq.current) return;
-      const seen = new Set(r.map((b) => b.isbn + b.format));
-      setMethod(m); setResults(r); setSearched(t);
-      setByAuthor(a.filter((b) => !seen.has(b.isbn + b.format) && (b.author ?? '').replace(/\s/g, '').includes(t.replace(/\s/g, ''))).slice(0, 30));
-    } catch (e) { if (my === seq.current && !quiet) say((e as Error).message); }
-    finally { if (my === seq.current) setBusy(false); }
-  };
-  // 자동완성: 입력을 멈추고 0.35초 뒤 검색(제목 2글자 이상 또는 ISBN 13자리)
-  useEffect(() => {
-    const t = q.trim();
-    if (!(normalizeIsbn(t) || (t.length >= 2 && !looksLikeIsbn(t))) || t === lastQuery.current) return;
-    const id = setTimeout(() => find(t, 'search', true), 350);
-    return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-
-  // 세트를 권으로 나눠 꽂았으면 그 세트도 '서재에 있음'
-  const owned = (b: BookInfo) => entries.some((e) => (e.isbn === b.isbn || e.setIsbn === b.isbn) && e.format === b.format);
   /** 꽂은 뒤 알림에 [되돌리기] — 저장이 끝나면 그 항목을 지운다 */
   const undoable = (msg: string, saving: Promise<LibraryEntry[]>) => {
     say(msg, { label: '되돌리기', run: () => { saving.then((es) => Promise.all(es.map((e) => remove(e.id)))).then(() => say('되돌렸어요'), (e: Error) => say(`되돌리지 못했어요: ${e.message}`)); } });
@@ -83,26 +62,71 @@ export default function AddPage() {
     undoable(label, saving);
   };
   /** [추가]: 세트 상품 → 권수만큼, 시리즈 낱권 → 몇 권 꽂을지 묻기, 그 밖에 → 바로 */
-  const pick = (b: BookInfo) => {
+  const pick = (b: BookInfo, m: AddMethod = method) => {
     const n = setCount(b.title);
     if (n) setSetBook({ b, n });
     else if (b.series) setSeries(b);
-    else addOne(b);
+    else addOne(b, m);
   };
-  const row = (b: BookInfo) => (
-    <li key={b.isbn + b.format}>
-      <Cover b={b} />
-      <div className="rinfo">
-        <b>{b.title}</b>
-        <span className="muted small">{[b.author, b.publisher, b.pubDate?.slice(0, 4)].filter(Boolean).join(' · ')}</span>
-        <span className="muted small">{b.pages ? `${b.pages}쪽` : '쪽수 모름'} · {b.format === 'ebook' ? '전자책' : '종이책'} · {GENRE_NAME[b.genre]}{b.genreSource === 'default' ? '(추정)' : ''}
-          {setCount(b.title) ? ` · ${setCount(b.title)}권 세트` : b.series ? ` · ${b.series} ${b.vol}권` : ''}</span>
-      </div>
-      {owned(b) ? <span className="muted small owned">✓ 서재에 있음</span> : (
-        <button className="btn primary sm" onClick={() => pick(b)}>추가</button>
-      )}
-    </li>
-  );
+  // 세트를 권으로 나눠 꽂았으면 그 세트도 '서재에 있음'
+  const entryOf = (b: BookInfo) => entries.find((e) => (e.isbn === b.isbn || e.setIsbn === b.isbn) && e.format === b.format);
+  /** 검색(가장 마지막 요청의 결과만 보여준다). 제목과 작가를 함께 찾는다 */
+  const find = async (text: string, m: AddMethod, quiet = false) => {
+    const t = text.trim(), isbn = normalizeIsbn(t), my = ++seq.current;
+    lastQuery.current = t;
+    if (!t) { setResults(null); setByAuthor([]); return; }
+    if (!isbn && looksLikeIsbn(t)) { if (!quiet) say('ISBN 숫자가 맞지 않아요. 책 뒷면의 13자리를 다시 확인해 주세요'); return; }
+    setBusy(true);
+    try {
+      const [r, a] = await Promise.all([
+        lookup(isbn ? { isbn } : { title: t }),
+        !isbn && t.length >= 2 ? lookup({ author: t }).catch(() => [] as BookInfo[]) : Promise.resolve([] as BookInfo[]),
+      ]);
+      if (my !== seq.current) return;
+      const seen = new Set(r.map((b) => b.isbn + b.format));
+      setMethod(m); setResults(r); setSearched(t); setEdSel({});
+      if (!quiet && !isbn) remember(t);
+      // 바코드로 정확히 한 권: [추가]를 누르지 않아도 바로 꽂는다(알림의 되돌리기로 취소)
+      if (m === 'barcode' && isbn && r.length === 1) {
+        const b = r[0], had = entries.find((e) => e.isbn === b.isbn && e.format === b.format);
+        if (had) { say('이미 서재에 있는 책이에요'); setOpenEntry(had); } else pick(b, 'barcode');
+      }
+      setByAuthor(a.filter((b) => !seen.has(b.isbn + b.format) && (b.author ?? '').replace(/\s/g, '').includes(t.replace(/\s/g, ''))).slice(0, 30));
+    } catch (e) { if (my === seq.current && !quiet) say((e as Error).message); }
+    finally { if (my === seq.current) setBusy(false); }
+  };
+  // 자동완성: 입력을 멈추고 0.35초 뒤 검색(제목 2글자 이상 또는 ISBN 13자리)
+  useEffect(() => {
+    const t = q.trim();
+    if (!(normalizeIsbn(t) || (t.length >= 2 && !looksLikeIsbn(t))) || t === lastQuery.current) return;
+    const id = setTimeout(() => find(t, 'search', true), 350);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+
+  /** 결과 한 줄 = 같은 책의 판 묶음. 판이 여럿이면 아래 칩으로 골라서 꽂는다 */
+  const row = (g: BookInfo[]) => {
+    const key = editionKey(g[0]), b = g.find((x) => x.isbn + x.format === edSel[key]) ?? g[0], have = entryOf(b);
+    return (
+      <li key={key}>
+        <Cover b={b} />
+        <div className="rinfo">
+          <b>{b.title}</b>
+          <span className="muted small">{[b.author, b.publisher, b.pubDate?.slice(0, 4)].filter(Boolean).join(' · ')}</span>
+          <span className="muted small">{b.pages ? `${b.pages}쪽` : '쪽수 모름'} · {b.format === 'ebook' ? '전자책' : '종이책'} · {GENRE_NAME[b.genre]}{b.genreSource === 'default' ? '(추정)' : ''}
+            {setCount(b.title) ? ` · ${setCount(b.title)}권 세트` : b.series ? ` · ${b.series} ${b.vol}권` : ''}</span>
+          {g.length > 1 && (
+            <span className="edchips" role="group" aria-label="판 고르기">
+              {g.map((x) => <button key={x.isbn + x.format} className="chip sm" aria-pressed={x === b} onClick={() => setEdSel((s) => ({ ...s, [key]: x.isbn + x.format }))}>{editionLabel(x)}</button>)}
+            </span>
+          )}
+        </div>
+        {have ? <button className="owned linkish small" onClick={() => setOpenEntry(have)}>✓ 서재에 있음</button> : (
+          <button className="btn primary sm" onClick={() => pick(b)}>추가</button>
+        )}
+      </li>
+    );
+  };
   const none = results !== null && !results.length && !byAuthor.length && !busy;
   const nospace = searched.replace(/\s+/g, '');
 
@@ -125,16 +149,23 @@ export default function AddPage() {
       )}
       {scan && <Scanner onCode={(code) => { setScan(false); setQ(code); doneRef.current = true; find(code, 'barcode'); }} />}
       {busy && !results && <p className="muted small">찾는 중…</p>}
+      {!q && !results && recent.length > 0 && (
+        <div className="recentq">
+          <span className="small muted">최근 검색</span>
+          {recent.map((t) => <button key={t} className="chip sm" onClick={() => { setQ(t); doneRef.current = true; find(t, 'search'); }}>{t}</button>)}
+          <button className="link small" onClick={() => { setRecent([]); localStorage.removeItem(RECENT_KEY); }}>지우기</button>
+        </div>
+      )}
       {results && results.length > 0 && (
         <>
           {byAuthor.length > 0 && <h2 className="rhead">제목에 &lsquo;{searched}&rsquo;</h2>}
-          <ul className="results" aria-live="polite">{results.map(row)}</ul>
+          <ul className="results" aria-live="polite">{groupEditions(results).map(row)}</ul>
         </>
       )}
       {byAuthor.length > 0 && (
         <>
           <h2 className="rhead">작가 &lsquo;{searched}&rsquo;의 책</h2>
-          <ul className="results">{byAuthor.map(row)}</ul>
+          <ul className="results">{groupEditions(byAuthor).map(row)}</ul>
         </>
       )}
       {none && (
@@ -169,6 +200,7 @@ export default function AddPage() {
       {setBook && <SetSheet book={setBook.b} n={setBook.n} repo={repo} onClose={() => setSetBook(null)}
         onVols={(list) => { setSetBook(null); addSome(list, `『${setBase(setBook.b.title)}』 ${list.length}권을 서재에 꽂았어요`); }}
         onOne={() => { addOne(setBook.b); setSetBook(null); }} />}
+      {openEntry && <BookSheet entry={entries.find((e) => e.id === openEntry.id) ?? openEntry} onClose={() => setOpenEntry(null)} />}
       {manual !== null && <ManualSheet initial={manual} onClose={() => setManual(null)}
         onSave={(b) => { setManual(null); addOne(b, 'manual'); }} />}
     </div>
