@@ -20,6 +20,12 @@ export interface Cut {
   reacts: Record<ReactKind, number>; mine: ReactKind | null; comments: number;
 }
 export interface CutComment { id: string; postId: string; parentId: string | null; user: Who; body: string; deleted: boolean; createdAt: number }
+/** 수상: cuts = 컷왕(가장 많이 올림) · likes = 공감왕(공감을 가장 많이 받음) · talks = 댓글왕(댓글을 가장 많이 씀). 부문마다 3등까지 */
+export type AwardKind = 'cuts' | 'likes' | 'talks';
+export const AWARDS: { k: AwardKind; name: string; unit: string; icon: string }[] = [
+  { k: 'cuts', name: '컷왕', unit: '장', icon: '✂️' }, { k: 'likes', name: '공감왕', unit: '공감', icon: '💗' }, { k: 'talks', name: '댓글왕', unit: '댓글', icon: '💬' },
+];
+export interface Award { kind: AwardKind; user: Who; n: number }
 export interface NewCut { eventId: string; vol: number; page: number | null; caption: string; spoiler: boolean; blob: Blob; w: number; h: number }
 export interface EventsRepo {
   me(): Promise<string>;
@@ -38,6 +44,7 @@ export interface EventsRepo {
   react(postId: string, kind: ReactKind | null): Promise<void>;
   report(postId: string, reason?: string): Promise<void>;
   hide(postId: string, hidden: boolean): Promise<void>;
+  awards(eventId: string): Promise<Award[]>;
 }
 
 export type EventPhase = 'soon' | 'live' | 'ended';
@@ -146,6 +153,10 @@ export function liveEvents(): EventsRepo {
     },
     async report(postId, reason) { const r = await sb.from('event_reports').insert({ post_id: postId, reason: reason ?? null }); if (r.error && r.error.code !== '23505') throw new Error(r.error.message); },
     async hide(postId, hidden) { ok(await sb.from('event_posts').update({ hidden }).eq('id', postId)); },
+    async awards(eventId) {
+      const rows = ok(await sb.rpc('event_awards', { p_event: eventId })) as R[];
+      return (rows ?? []).map((r) => ({ kind: r.kind as AwardKind, n: r.n as number, user: { id: r.user_id as string, roomName: r.room_name as string, hair: r.hair as number, outfit: r.outfit as number } }));
+    },
   };
 }
 
@@ -188,7 +199,10 @@ function dseed(): DState {
   };
 }
 export function demoEvents(): EventsRepo {
-  const read = (): DState => { try { return JSON.parse(localStorage.getItem(DKEY) ?? 'null') ?? dseed(); } catch { return dseed(); } };
+  const read = (): DState => {
+    try { const v = JSON.parse(localStorage.getItem(DKEY) ?? 'null'); if (v) return v; } catch { /* 새로 */ }
+    const s = dseed(); localStorage.setItem(DKEY, JSON.stringify(s)); return s;   // 예시를 저장해 두어 다시 열어도 같게
+  };
   const save = (f: (s: DState) => void) => { const s = read(); f(s); localStorage.setItem(DKEY, JSON.stringify(s)); };
   const meWho = (): Who => { try { const p = JSON.parse(localStorage.getItem('seojae-demo-v1') ?? '{}').profile; return { id: 'demo', roomName: p?.roomName ?? '나의 서재', hair: p?.hair ?? 1, outfit: p?.outfit ?? 0 }; } catch { return { id: 'demo', roomName: '나의 서재', hair: 1, outfit: 0 }; } };
   const full = (s: DState, e: DState['events'][number]): ReadEvent => {
@@ -229,5 +243,16 @@ export function demoEvents(): EventsRepo {
     async react(postId, kind) { save((s) => { s.reacts = s.reacts.filter((r) => !(r.postId === postId && r.userId === 'demo')); if (kind) s.reacts.push({ postId, userId: 'demo', kind }); }); },
     async report() { /* 데모: 기록만 */ },
     async hide(postId, hidden) { save((s) => { const p = s.posts.find((x) => x.id === postId); if (p) p.hidden = hidden; }); },
+    async awards(eventId) {
+      const s = read(), posts = s.posts.filter((p) => p.eventId === eventId && !p.hidden), byId = new Map(posts.map((p) => [p.id, p]));
+      const users = new Map<string, Who>(); const tally = () => new Map<string, { n: number; last: number }>();
+      const T: Record<AwardKind, Map<string, { n: number; last: number }>> = { cuts: tally(), likes: tally(), talks: tally() };
+      const bump = (k: AwardKind, u: Who, t: number) => { users.set(u.id, u); const x = T[k].get(u.id) ?? { n: 0, last: 0 }; T[k].set(u.id, { n: x.n + 1, last: Math.max(x.last, t) }); };
+      posts.forEach((p) => bump('cuts', p.user, p.createdAt));
+      s.reacts.forEach((r) => { const p = byId.get(r.postId); if (p && r.userId !== p.user.id) bump('likes', p.user, p.createdAt); });
+      s.comments.forEach((c) => { if (byId.has(c.postId) && !c.deleted) bump('talks', c.user, c.createdAt); });
+      return (['cuts', 'likes', 'talks'] as AwardKind[]).flatMap((k) => [...T[k]].sort((a, b) => b[1].n - a[1].n || a[1].last - b[1].last).slice(0, 3)
+        .map(([id, v]) => ({ kind: k, n: v.n, user: users.get(id)! })));
+    },
   };
 }

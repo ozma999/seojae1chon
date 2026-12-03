@@ -545,3 +545,14 @@ a.btn.primary { color: var(--pri-ink); }
 .ccform .replyto { grid-column: 1 / -1; margin: 0; color: var(--pri); }
 .ccform textarea { min-height: 44px; }
 .upsheet { display: block; } .upsheet > .btn { width: 100%; } .cropbox { display: block; }
+.evawards { margin: 4px 16px 10px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.evawards.done { border: 2px solid var(--hl); background: #fff8e6; }
+.evawards h2 { font: 700 15px var(--pixel); margin: 0 0 6px; }
+.evawards h2 small { font: 12px var(--font); margin-left: 4px; }
+.evawards ul { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
+.evawards li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.evawards .aw { font: 700 13px var(--pixel); min-width: 74px; }
+.evawards .awho { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; }
+.evawards .awho canvas { width: 18px; height: auto; }
+.evawards .aw2 { flex-basis: 100%; padding-left: 82px; }
+.evawards p { margin: 4px 0 0; }

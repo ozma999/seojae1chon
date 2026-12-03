@@ -7,7 +7,7 @@ import { Splash } from '@/components/Splash';
 import { AvatarThumb } from '@/components/AvatarThumb';
 import { ago } from '@/components/Guestbook';
 import { dday, md, useEvents } from '@/components/events/useEvents';
-import { REACTS, cutScore, eventPhase, type Cut, type CutComment, type ReactKind, type ReadEvent } from '@/lib/data/events';
+import { AWARDS, REACTS, cutScore, eventPhase, type Award, type Cut, type CutComment, type ReactKind, type ReadEvent } from '@/lib/data/events';
 import { cutBlob, loadPicked, sizeOf, type Crop } from '@/lib/cutimage';
 import { seriesKey } from '@/lib/books/series';
 import type { ForestBook } from '@/lib/data/types';
@@ -33,13 +33,14 @@ function EventView() {
   const [peek, setPeek] = useState<number | null>(null);          // 안 읽은 권을 그래도 볼지 묻는 중
   const [shown, setShown] = useState<Set<string>>(new Set());     // 가린 컷 중 펼친 것
   const [forest, setForest] = useState<ForestBook[]>([]);
+  const [awards, setAwards] = useState<Award[]>([]);
   const first = useRef(true);
 
   const loadEv = useCallback(async () => {
     const e = await er.get(slug);
     setEv(e);
     if (e && first.current) { first.current = false; setVol(Math.min(e.vols, Math.max(1, e.me?.readVol || 1))); }
-    if (e) er.volCounts(e.id).then(setCounts, () => {});
+    if (e) { er.volCounts(e.id).then(setCounts, () => {}); er.awards(e.id).then(setAwards, () => {}); }
     return e;
   }, [er, slug]);
   useEffect(() => { queueMicrotask(() => { loadEv().catch((x: Error) => { setEv(null); say(x.message); }); er.isAdmin().then(setAdmin, () => {}); }); }, [loadEv, er, say]);
@@ -75,7 +76,7 @@ function EventView() {
           <h1>{ev.title}</h1>
           <p className="small muted">{ev.author ? `${ev.author} · ` : ''}{ev.vols}권 · {status}</p>
           <div className="faces">
-            {ev.faces.slice(0, 6).map((f) => <AvatarThumb key={f.id} hair={f.hair} outfit={f.outfit} scale={1} />)}
+            {ev.faces.slice(0, 6).map((f) => <AvatarThumb key={f.id} hair={f.hair} outfit={f.outfit} scale={0.6} />)}
             <span className="small muted">{ev.members}명 참여 · 컷 {ev.posts}장</span>
           </div>
           {member ? (
@@ -86,6 +87,7 @@ function EventView() {
         </div>
       </header>
       {ev.blurb && <p className="pad small evblurb">{ev.blurb}</p>}
+      {(ph === 'ended' || awards.length > 0) && <Awards awards={awards} ended={ph === 'ended'} endsAt={ev.endsAt} />}
       {forest.length > 0 && (
         <Link href="/forest" className="evforest pad small">🌳 도서관숲 {vol}권 · {fv.length ? (freeN > 0 ? `대여 가능 ${freeN}권` : `대여 중${nextDue ? ` (${md(nextDue.dueAt)} 반납)` : ''}`) : '없어요'} · 전체 {forest.length}권</Link>
       )}
@@ -143,6 +145,31 @@ function EventView() {
       {upload && <UploadSheet ev={ev} vol={vol} onClose={() => setUpload(false)} onDone={(v) => { setUpload(false); say('컷을 올렸어요'); setVol(v); loadCuts(); loadEv(); }} />}
       {open && <CutSheet cut={open} admin={admin} onClose={() => setOpen(null)} onChanged={() => { loadCuts(); loadEv(); }} />}
     </div>
+  );
+}
+
+/** 컷왕·공감왕·댓글왕: 진행 중엔 '지금 1위'(2·3등까지), 끝나면 '선정' */
+function Awards({ awards, ended, endsAt }: { awards: Award[]; ended: boolean; endsAt: number }) {
+  const [more, setMore] = useState(false);
+  return (
+    <section className={'evawards pad' + (ended ? ' done' : '')}>
+      <h2>{ended ? '🏆 같이 읽기 수상' : '🏆 지금 순위'} <small className="muted">{ended ? `${md(endsAt)} 마감 기준` : `${md(endsAt)} 마감 때 선정해요`}</small></h2>
+      <ul>
+        {AWARDS.map((a) => {
+          const list = awards.filter((x) => x.kind === a.k), top = list[0];
+          return (
+            <li key={a.k}>
+              <span className="aw">{a.icon} {a.name}</span>
+              {top ? <Link href={`/walk/${top.user.id}`} className="awho"><AvatarThumb hair={top.user.hair} outfit={top.user.outfit} scale={0.6} /><b>{top.user.roomName}</b> <small>{top.n}{a.unit}</small></Link>
+                : <span className="small muted">아직 없어요</span>}
+              {more && list.slice(1).map((x, i) => <span key={x.user.id} className="small muted aw2">{i + 2}등 {x.user.roomName} {x.n}{a.unit}</span>)}
+            </li>
+          );
+        })}
+      </ul>
+      {AWARDS.some((a) => awards.filter((y) => y.kind === a.k).length > 1) && <button className="link inline small" onClick={() => setMore((m) => !m)}>{more ? '접기' : '2·3등 보기'}</button>}
+      <p className="small muted">컷왕 = 컷을 가장 많이 올린 사람 · 공감왕 = 공감을 가장 많이 받은 사람 · 댓글왕 = 댓글을 가장 많이 단 사람</p>
+    </section>
   );
 }
 
@@ -234,7 +261,7 @@ function UploadSheet({ ev, vol, onClose, onDone }: { ev: ReadEvent; vol: number;
         <label className="field">한 줄 코멘트<textarea value={cap} onChange={(e) => setCap(e.target.value)} maxLength={200} required placeholder="이 장면이 왜 좋았는지 한 줄" /></label>
         <label className="chkrow small"><input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} /> 결정적 장면이라 가리기(눌러야 보여요)</label>
         <button className="btn primary" disabled={!im || !cap.trim() || busy}>{busy ? '올리는 중…' : '올리기'}</button>
-        <p className="small muted">한 번에 한 칸, 하루 10장까지 · 작품명·권·쪽은 자동으로 함께 표시돼요.</p>
+        <p className="small muted">한 번에 한 칸, 하루 50장까지 · 작품명·권·쪽은 자동으로 함께 표시돼요.</p>
       </form>
     </div>
   );
@@ -282,7 +309,7 @@ function CutSheet({ cut, admin, onClose, onChanged }: { cut: Cut; admin: boolean
         <button className="x" onClick={onClose} aria-label="닫기">×</button>
         {/* eslint-disable-next-line @next/next/no-img-element -- 회원만 보는 서명 주소 이미지 */}
         <img className="cutbig" src={c.url} alt={`${c.vol}권 컷`} style={{ aspectRatio: `${c.w} / ${c.h}` }} draggable={false} onContextMenu={(e) => e.preventDefault()} />
-        <p className="small cutwho"><Link href={`/walk/${c.user.id}`}><AvatarThumb hair={c.user.hair} outfit={c.user.outfit} scale={1} /><b>{c.user.roomName}</b></Link>
+        <p className="small cutwho"><Link href={`/walk/${c.user.id}`}><AvatarThumb hair={c.user.hair} outfit={c.user.outfit} scale={0.6} /><b>{c.user.roomName}</b></Link>
           <span className="muted">&nbsp;· {c.vol}권{c.page ? ` ${c.page}쪽` : ''} · {ago(c.createdAt)}</span></p>
         <p className="cutcap">{c.caption}</p>
         <div className="reacts" role="group" aria-label="공감">

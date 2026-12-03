@@ -20,7 +20,7 @@ export function EventBanner() {
   }, [er]);
   if (!ev) return null;
   const ph = eventPhase(ev), d = dday(ph === 'soon' ? ev.startsAt : ev.endsAt);
-  const tag = ph === 'soon' ? `같이 읽기 · ${md(ev.startsAt)} 시작` : ph === 'live' ? `같이 읽기 · 진행 중 D-${Math.max(0, d)}` : '같이 읽기 · 끝 · 명장면 보기';
+  const tag = ph === 'soon' ? `같이 읽기 · ${md(ev.startsAt)} 시작` : ph === 'live' ? `같이 읽기 · 진행 중 D-${Math.max(0, d)}` : '같이 읽기 · 끝 · 수상 발표';
   return (
     <div className="evban">
       <Link href={`/events/${ev.slug}`} className="evbanlink">
@@ -31,7 +31,7 @@ export function EventBanner() {
           <small>{tag}</small>
           <b>{ev.title}</b>
           <span>{ev.vols}권 · {ev.members}명 참여{ev.posts ? ` · 컷 ${ev.posts}장` : ''}</span>
-          <i className="evgo">{ev.me ? '이어서 보기' : ph === 'soon' ? '미리 참여하기' : '참여하기'}</i>
+          <i className="evgo">{ph === 'ended' ? '결과 보기' : ev.me ? '이어서 보기' : ph === 'soon' ? '미리 참여하기' : '참여하기'}</i>
         </span>
       </Link>
       <button className="evx" aria-label="오늘 하루 숨기기" onClick={() => { localStorage.setItem('seojae-event-hide-' + ev.id, new Date().toDateString()); setEv(null); }}>×</button>
