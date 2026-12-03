@@ -235,4 +235,12 @@ do $$ declare r record; begin
 end $$;
 reset role;
 do $$ begin assert (select ends_at from public.events where slug = 'nana') = '2026-12-31 23:59:59+09', '나나 12.31까지'; end $$;
+-- 앱이 쓰는 방식: upsert(ON CONFLICT DO UPDATE)는 권한에 막히고, 넣기 → 있으면 고치기는 된다
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select pg_temp.expect_fail($$insert into public.event_members (event_id, read_vol) select id, 21 from public.events where slug = 'nana'
+  on conflict (event_id, user_id) do update set event_id = excluded.event_id, read_vol = excluded.read_vol$$, 'upsert 참여(앱에서 안 씀)');
+insert into public.event_members (event_id, read_vol) select id, 21 from public.events where slug = 'nana';
+update public.event_members set read_vol = 5 where user_id = auth.uid() and event_id = (select id from public.events where slug = 'nana');
+reset role;
 \echo AWARD TESTS PASSED

@@ -104,7 +104,12 @@ export function liveEvents(): EventsRepo {
       ]);
       return toEvent(r, m.get(r.id as string), ((faces.data ?? []) as R[]).map((x) => who(x.user as R)));
     },
-    async join(eventId, readVol) { ok(await sb.from('event_members').upsert({ event_id: eventId, read_vol: readVol }, { onConflict: 'event_id,user_id' })); },
+    // upsert(INSERT … ON CONFLICT DO UPDATE)는 event_id 칸까지 고치려 해서 권한에 막힌다 → 넣어 보고, 이미 있으면 읽은 권만 고친다
+    async join(eventId, readVol) {
+      const r = await sb.from('event_members').insert({ event_id: eventId, read_vol: readVol });
+      if (r.error?.code === '23505') { const me = await uid(); ok(await sb.from('event_members').update({ read_vol: readVol }).eq('event_id', eventId).eq('user_id', me)); }
+      else if (r.error) throw new Error(r.error.message);
+    },
     async setReadVol(eventId, readVol) { const me = await uid(); ok(await sb.from('event_members').update({ read_vol: readVol }).eq('event_id', eventId).eq('user_id', me)); },
     async volCounts(eventId) {
       const rows = ok(await sb.from('event_posts').select('vol').eq('event_id', eventId).eq('hidden', false).limit(5000)) as R[];
@@ -148,7 +153,11 @@ export function liveEvents(): EventsRepo {
     async deleteComment(id) { ok(await sb.from('event_comments').update({ deleted: true }).eq('id', id)); },
     async react(postId, kind) {
       const me = await uid();
-      if (kind) ok(await sb.from('event_reacts').upsert({ post_id: postId, kind }, { onConflict: 'post_id,user_id' }));
+      if (kind) {   // 위와 같은 이유로 upsert 대신: 넣어 보고, 이미 있으면 종류만 바꾼다
+        const r = await sb.from('event_reacts').insert({ post_id: postId, kind });
+        if (r.error?.code === '23505') ok(await sb.from('event_reacts').update({ kind }).eq('post_id', postId).eq('user_id', me));
+        else if (r.error) throw new Error(r.error.message);
+      }
       else ok(await sb.from('event_reacts').delete().eq('post_id', postId).eq('user_id', me));
     },
     async report(postId, reason) { const r = await sb.from('event_reports').insert({ post_id: postId, reason: reason ?? null }); if (r.error && r.error.code !== '23505') throw new Error(r.error.message); },
