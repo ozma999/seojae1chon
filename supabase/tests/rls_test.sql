@@ -222,16 +222,16 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
 do $$ begin assert (select count(*) from public.event_posts) = 1, '관리자가 되살림'; end $$;
 reset role;
 \echo EVENT TESTS PASSED
--- 수상: 컷왕·공감왕·댓글왕(숨긴 컷 제외, 내 컷에 내 공감 제외)
+-- 수상: 명장면 수집가·공감 부자·이야기꾼(숨긴 컷 제외, 내 컷에 내 공감 제외)
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
 do $$ declare r record; begin
   select * into r from public.event_awards((select id from public.events where slug = 'live-test')) where kind = 'cuts' limit 1;
-  assert r.user_id = '00000000-0000-0000-0000-00000000000e' and r.n = 1, '컷왕 E 1장';
+  assert r.user_id = '00000000-0000-0000-0000-00000000000e' and r.n = 1, '명장면 수집가 E 1장';
   select * into r from public.event_awards((select id from public.events where slug = 'live-test')) where kind = 'likes' limit 1;
-  assert r.user_id = '00000000-0000-0000-0000-00000000000e' and r.n = 1, '공감왕 E(F의 공감 1)';
+  assert r.user_id = '00000000-0000-0000-0000-00000000000e' and r.n = 1, '공감 부자 E(F의 공감 1)';
   select * into r from public.event_awards((select id from public.events where slug = 'live-test')) where kind = 'talks' limit 1;
-  assert r.user_id = '00000000-0000-0000-0000-00000000000f' and r.n = 2, '댓글왕 F 2개';
+  assert r.user_id = '00000000-0000-0000-0000-00000000000f' and r.n = 2, '이야기꾼 F 2개';
 end $$;
 reset role;
 do $$ begin assert (select ends_at from public.events where slug = 'nana') = '2026-12-31 23:59:59+09', '나나 12.31까지'; end $$;

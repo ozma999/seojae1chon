@@ -551,8 +551,8 @@ a.btn.primary { color: var(--pri-ink); }
 .evawards h2 small { font: 12px var(--font); margin-left: 4px; }
 .evawards ul { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
 .evawards li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.evawards .aw { font: 700 13px var(--pixel); min-width: 74px; }
+.evawards .aw { font: 700 13px var(--pixel); min-width: 112px; }
 .evawards .awho { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; }
 .evawards .awho canvas { width: 18px; height: auto; }
-.evawards .aw2 { flex-basis: 100%; padding-left: 82px; }
+.evawards .aw2 { flex-basis: 100%; padding-left: 120px; }
 .evawards p { margin: 4px 0 0; }

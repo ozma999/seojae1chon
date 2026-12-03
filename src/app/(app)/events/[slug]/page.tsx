@@ -148,7 +148,7 @@ function EventView() {
   );
 }
 
-/** 컷왕·공감왕·댓글왕: 진행 중엔 '지금 1위'(2·3등까지), 끝나면 '선정' */
+/** 명장면 수집가·공감 부자·이야기꾼: 진행 중엔 '지금 1위'(2·3등까지), 끝나면 '선정' */
 function Awards({ awards, ended, endsAt }: { awards: Award[]; ended: boolean; endsAt: number }) {
   const [more, setMore] = useState(false);
   return (
@@ -168,7 +168,7 @@ function Awards({ awards, ended, endsAt }: { awards: Award[]; ended: boolean; en
         })}
       </ul>
       {AWARDS.some((a) => awards.filter((y) => y.kind === a.k).length > 1) && <button className="link inline small" onClick={() => setMore((m) => !m)}>{more ? '접기' : '2·3등 보기'}</button>}
-      <p className="small muted">컷왕 = 컷을 가장 많이 올린 사람 · 공감왕 = 공감을 가장 많이 받은 사람 · 댓글왕 = 댓글을 가장 많이 단 사람</p>
+      <p className="small muted">명장면 수집가 = 컷을 가장 많이 올린 사람 · 공감 부자 = 공감을 가장 많이 받은 사람 · 이야기꾼 = 댓글을 가장 많이 단 사람</p>
     </section>
   );
 }

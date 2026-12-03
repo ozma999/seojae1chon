@@ -20,10 +20,10 @@ export interface Cut {
   reacts: Record<ReactKind, number>; mine: ReactKind | null; comments: number;
 }
 export interface CutComment { id: string; postId: string; parentId: string | null; user: Who; body: string; deleted: boolean; createdAt: number }
-/** 수상: cuts = 컷왕(가장 많이 올림) · likes = 공감왕(공감을 가장 많이 받음) · talks = 댓글왕(댓글을 가장 많이 씀). 부문마다 3등까지 */
+/** 수상: cuts = 명장면 수집가(컷을 가장 많이 올림) · likes = 공감 부자(공감을 가장 많이 받음) · talks = 이야기꾼(댓글을 가장 많이 씀). 부문마다 3등까지 */
 export type AwardKind = 'cuts' | 'likes' | 'talks';
 export const AWARDS: { k: AwardKind; name: string; unit: string; icon: string }[] = [
-  { k: 'cuts', name: '컷왕', unit: '장', icon: '✂️' }, { k: 'likes', name: '공감왕', unit: '공감', icon: '💗' }, { k: 'talks', name: '댓글왕', unit: '댓글', icon: '💬' },
+  { k: 'cuts', name: '명장면 수집가', unit: '장', icon: '🎞️' }, { k: 'likes', name: '공감 부자', unit: '공감', icon: '💗' }, { k: 'talks', name: '이야기꾼', unit: '댓글', icon: '💬' },
 ];
 export interface Award { kind: AwardKind; user: Who; n: number }
 export interface NewCut { eventId: string; vol: number; page: number | null; caption: string; spoiler: boolean; blob: Blob; w: number; h: number }
