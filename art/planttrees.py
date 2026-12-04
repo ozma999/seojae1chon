@@ -4,53 +4,64 @@ from plantpx import *
 from plantcat import base, PI2
 
 def banyan(W=440, H=430, seed=3):
-    """숲의 지붕: 굵은 줄기 + 판근 + 공기뿌리, 천장에 닿는 넓고 납작한 수관(돔)."""
+    """숲의 지붕(v2): 가는 줄기가 위에서 여러 갈래로 우산처럼 퍼지고, 수관은 양옆이 두껍고 가운데는 얇은 M자.
+    가운데(창·샹들리에·책장)가 막히지 않게 줄기는 가늘게, 잎은 높게."""
     s, cx = base(W, H); r = random.Random(seed); yb = H - 2
-    # 화단
-    B = s.layer(); B.ell(cx - 90, yb - 18, cx + 90, yb + 4, 'wallS'); B.ell(cx - 84, yb - 15, cx + 84, yb, 'woodD'); s.put(B)
-    # 줄기(판근으로 퍼지며 내려옴)
-    T = s.layer()
-    T.poly([(cx - 20, H * .38), (cx + 20, H * .38), (cx + 26, yb - 30), (cx + 52, yb - 6), (cx - 52, yb - 6), (cx - 26, yb - 30)], 'woodD')
-    for dx in (-36, -14, 12, 34): T.poly([(cx + dx * .4, yb - 50), (cx + dx * 1.45, yb - 6), (cx + dx * 1.05, yb - 6)], 'deep')
-    T.R(cx - 16, H * .38, cx - 9, yb - 30, 'wood'); T.R(cx + 8, H * .38, cx + 12, yb - 30, 'deep')
+    B = s.layer(); B.ell(cx - 58, yb - 14, cx + 58, yb + 3, 'wallS'); B.ell(cx - 53, yb - 11, cx + 53, yb, 'woodD'); s.put(B)
+    # 가는 줄기: 살짝 휘며 올라가고, 밑동만 조금 넓다
+    T = s.layer(); top_y = H * .5
+    for i in range(int(yb - 8), int(top_y), -1):
+        t = (yb - 8 - i) / (yb - 8 - top_y); x = cx + math.sin(t * 2.2) * 6; w = 7 + max(0, (0.25 - t)) * 30
+        T.R(x - w / 2, i, x + w / 2, i + 1, 'woodD'); T.R(x - w / 2 + 1, i, x - w / 2 + 3, i + 1, 'wood')
+    for dx in (-16, 15): T.poly([(cx + dx * .2, yb - 26), (cx + dx * 1.3, yb - 6), (cx + dx * .7, yb - 6)], 'woodD')   # 작은 뿌리
     s.put(T)
-    # 큰 가지
+    jx = cx + math.sin(2.2) * 6
     def limb(x, y, ex, ey, w):
-        L = s.layer(); L.line((x, y), (ex, ey), 'woodD', w); L.line((x, y - 1), (ex, ey - 1), 'wood', max(1, w // 3)); s.put(L)
-    tops = [(-170, H * .2), (-95, H * .14), (0, H * .1), (95, H * .14), (170, H * .2)]
-    for dx, ey in tops: limb(cx + dx * .15, H * .4, cx + dx, ey + 30, 10 if abs(dx) < 120 else 7)
-    # 공기뿌리(가지에서 늘어진 가는 뿌리)
-    for dx in (-150, -120, -70, 60, 110, 160):
-        x = cx + dx; y0 = H * .22 + 30 + abs(dx) * .05; y1 = yb - 10 - r.randint(0, 50)
-        L = s.layer(); stem(L, [(x + math.sin(y / 30) * 2, y) for y in range(int(y0), int(y1), 3)], 'wood', 2); s.put(L)
-    # 수관: 뒤(어두운) → 앞(밝은) 층층이 덩어리, 위는 평평하게 천장까지
-    for row, (y, n, rx, tn) in enumerate([(H * .1, 7, 46, T_DARK), (H * .16, 8, 44, T_DEEP), (H * .23, 7, 40, T_GREEN), (H * .29, 5, 32, T_DEEP)]):
-        span = W * (.92 - row * .12)
+        L = s.layer(); mx, my = (x + ex) / 2, min(y, ey) + (max(y, ey) - min(y, ey)) * .25
+        pts = [((1 - t) ** 2 * x + 2 * (1 - t) * t * mx + t * t * ex, (1 - t) ** 2 * y + 2 * (1 - t) * t * my + t * t * ey) for t in [i / 16 for i in range(17)]]
+        for (a, bq), (c, d) in zip(pts, pts[1:]): L.line((a, bq), (c, d), 'woodD', w)
+        s.put(L)
+    ends = [(-190, H * .2), (-130, H * .14), (-60, H * .1), (55, H * .1), (125, H * .14), (190, H * .2)]
+    for dx, ey in ends: limb(jx, top_y, cx + dx, ey + 22, 5 if abs(dx) < 100 else 4)
+    # 공기뿌리: 바깥 가지에서만 가늘게
+    for dx in (-176, -150, 148, 172):
+        x = cx + dx; y0 = H * .27; y1 = yb - 18 - r.randint(0, 60)
+        L = s.layer(); stem(L, [(x + math.sin(y / 30) * 2, y) for y in range(int(y0), int(y1), 3)], 'wood', 1); s.put(L)
+    # 수관: M자(양옆 두껍게, 가운데 얇게)
+    def band(t):   # 가로 위치 t(-1~1)에서 수관 아래 끝 높이
+        return H * (.12 + .17 * abs(t) ** 1.4)
+    for row, (tn, rx) in enumerate([(T_DARK, 40), (T_DEEP, 36), (T_GREEN, 32)]):
+        n = 11 - row
         for k in range(n):
-            x = cx - span / 2 + span * (k + .5) / n + r.randint(-6, 6)
-            blob(s, x, y + r.randint(-5, 5), rx, rx * .62, tn, 8, seed * 100 + row * 10 + k)
-    T2 = s.layer(); T2.R(cx - W / 2, -s.oy, cx + W / 2, H * .04, (0, 0, 0, 0)); s.put(T2, False)
-    for k in range(10): blob(s, cx + (k - 4.5) * 34 + r.randint(-4, 4), yb - 14 + r.randint(-3, 2), 14, 9, (T_GREEN, T_DEEP)[k % 2], 6, k)
+            t = -1 + 2 * (k + .5) / n; x = cx + t * W * (.47 - row * .05) + r.randint(-6, 6)
+            yb2 = band(t); y = H * .05 + row * H * .025 + (yb2 - H * .1) * .55 + r.randint(-4, 4)
+            blob(s, x, y, rx * (0.7 + .5 * abs(t)), rx * (.5 + .25 * abs(t)), tn, 8, seed * 100 + row * 10 + k)
+    for k in range(6):   # 아래로 늘어진 잎 끝(양옆)
+        sd = -1 if k < 3 else 1; x = cx + sd * (110 + (k % 3) * 34)
+        blob(s, x, H * .27 + (k % 3) * 8, 16, 12, T_GREEN, 6, 50 + k)
+    for k in range(7): blob(s, cx + (k - 3) * 15 + r.randint(-3, 3), yb - 12 + r.randint(-2, 2), 10, 7, (T_GREEN, T_DEEP)[k % 2], 6, k)
     return s
 
 def kelp_column(W=150, H=430, seed=4):
     """바다 기둥(오셔너리움 켈프 숲): 천장까지 닿는 원통 수조, 켈프·빛줄기·물고기 떼·산호."""
-    s, cx = base(W, H); r = random.Random(seed); w = 108; x0, x1 = cx - w / 2, cx + w / 2; top, bot = 16, H - 30
-    G = s.layer(); G.R(x0, top, x1, bot, 'sea')
-    G.R(x0, top, x0 + 10, bot, 'sky'); G.R(x0 + 3, top, x0 + 5, bot, 'skyL'); G.R(x1 - 14, top, x1, bot, 'seaD')
-    for k in range(4):   # 위에서 비스듬히 내려오는 빛줄기
-        a = x0 + 18 + k * 20; G.poly([(a, top), (a + 6, top), (a - 22 + 6, bot), (a - 22, bot)], 'blue' if k % 2 else 'sky') if k < 3 else None
-    s.put(G)
-    for k in range(5):   # 켈프: 길게 일렁이는 띠 + 드문드문 넓은 잎
-        x = x0 + 16 + k * 19; ln = r.randint(int(H * .6), int(H * .88))
+    s, cx = base(W, H); r = random.Random(seed); w = 72; x0, x1 = cx - w / 2, cx + w / 2; top, bot = 16, H - 30
+    # 물·유리는 반투명(뒤 책장이 비친다) — 외곽선 없이 깔고, 테두리만 또렷하게
+    sea, seaD, sky, skyL = C['sea'] + (150,), C['seaD'] + (170,), C['sky'] + (150,), C['skyL'] + (190,)
+    G = s.layer(); G.R(x0, top, x1, bot, sea)
+    G.R(x0, top, x0 + 7, bot, sky); G.R(x0 + 2, top, x0 + 4, bot, skyL); G.R(x1 - 9, top, x1, bot, seaD)
+    for k in range(2):   # 위에서 비스듬히 내려오는 빛줄기
+        a = x0 + 16 + k * 22; G.poly([(a, top), (a + 5, top), (a - 18 + 5, bot), (a - 18, bot)], C['skyL'] + (70,))
+    s.put(G, False)
+    for k in range(3):   # 켈프: 길게 일렁이는 띠 + 드문드문 넓은 잎
+        x = x0 + 14 + k * 22; ln = r.randint(int(H * .6), int(H * .88))
         pts = [(x + math.sin(y / 26 + k * 1.7) * 7, y) for y in range(int(bot - 6), int(bot - ln), -3)]
         L = s.layer(); stem(L, pts, ('yellowD', 'greenD')[k % 2], 3); s.put(L)
-        for i in range(5, len(pts), 13): leaf(s, *pts[i], -PI2 + (1 if (i // 13) % 2 else -1) * .55, 26, 5, (('greenD', 'yellowD', 'yellow'), T_DEEP)[k % 2], 'lance', bend=.25 * (1 if (i // 13) % 2 else -1), vein=False)
+        for i in range(5, len(pts), 13): leaf(s, *pts[i], -PI2 + (1 if (i // 13) % 2 else -1) * .55, 20, 4, (('greenD', 'yellowD', 'yellow'), T_DEEP)[k % 2], 'lance', bend=.25 * (1 if (i // 13) % 2 else -1), vein=False)
     for (fx, fy, k) in [(cx - 30, H * .25, 'orange'), (cx - 18, H * .27, 'orange'), (cx - 24, H * .3, 'orange'), (cx + 14, H * .45, 'yellow'), (cx + 24, H * .47, 'yellow'), (cx + 6, H * .62, 'white'), (cx - 26, H * .7, 'pink')]:
         F = s.layer(); F.R(fx, fy, fx + 6, fy + 3, k); F.poly([(fx + 6, fy + 1), (fx + 9, fy - 1), (fx + 9, fy + 4)], k); F.P(fx + 1, fy + 1, 'O'); s.put(F)
-    M = s.layer(); M.poly([(cx - 4, H * .15), (cx + 18, H * .12), (cx + 34, H * .17), (cx + 18, H * .19)], 'navy'); M.poly([(cx + 14, H * .13), (cx + 22, H * .08), (cx + 24, H * .14)], 'navy'); M.R(cx + 4, H * .165, cx + 28, H * .175, 'skyL'); s.put(M)
-    for k in range(14): s.P(cx + 30 + math.sin(k) * 3, bot - 20 - k * 22, 'white')
-    for x, k in [(x0 + 12, 'pink'), (x0 + 26, 'orange'), (x0 + 44, 'red'), (x0 + 62, 'purple'), (x0 + 80, 'pink'), (x0 + 96, 'yellow')]:
+    M = s.layer(); M.poly([(cx - 14, H * .15), (cx + 6, H * .12), (cx + 22, H * .17), (cx + 6, H * .19)], 'navy'); M.poly([(cx + 2, H * .13), (cx + 10, H * .08), (cx + 12, H * .14)], 'navy'); M.R(cx - 6, H * .165, cx + 16, H * .175, 'skyL'); s.put(M)
+    for k in range(14): s.P(cx + 22 + math.sin(k) * 3, bot - 20 - k * 22, 'white')
+    for x, k in [(x0 + 10, 'pink'), (x0 + 26, 'orange'), (x0 + 44, 'red'), (x0 + 60, 'purple')]:
         L = s.layer()
         for j in range(5): a = -PI2 + (j - 2) * .45; L.line((x, bot - 3), (x + math.cos(a) * 8, bot - 3 + math.sin(a) * 10), k, 2)
         s.put(L)

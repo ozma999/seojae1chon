@@ -205,7 +205,10 @@ export function createRenderer(la: LoadedArt) {
     wallItems.forEach((it) => x.drawImage(img(it.img), it.x, it.y));
     // 식물 정원: 벽·책장 위·천장·난간 식물은 배경에, 바닥 식물은 바닥 물건처럼 따로
     const garden = gardenOf(li, st), backPlants = garden.filter((g) => g.layer === 'back');
-    backPlants.forEach((g) => x.drawImage(img(g.plant.img), g.x, g.y));
+    backPlants.forEach((g) => {
+      if (g.slot.drop) { x.fillStyle = '#6e432a'; x.fillRect(g.slot.x, g.slot.y, 1, g.slot.drop + 1); }   // 길게 내린 행잉 끈
+      x.drawImage(img(g.plant.img), g.x, g.y);
+    });
     const lights = L.lights.filter((l) => on(l.id) && (!l.shape || l.shape === pickedVar(art, l.id, st.picks)?.[0]));
     const floorItems = L.items.filter((it) => on(it.id) && vOk(it) && it.kind === 'floor');
     const floor: FloorPiece[] = floorItems.map((it) => {

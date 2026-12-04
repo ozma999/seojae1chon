@@ -125,7 +125,8 @@ def armchair(s, x, yb, col='teal', hi='green'):
     s.R(x+30, yb-28, x+34, yb-26, h); s.R(x+33, yb-26, x+37, yb-22, h); s.P(x+2, yb-12, h); s.R(x+4, yb-6, x+30, yb-5, d)
 
 # ---------- 스탠드 조명 ----------
-def floorlamp(s, x, ytop, yb):
+def floorlamp(s, x, ytop, yb, flip=False):
+    """flip: 아치형 갓을 오른쪽으로 휘게(스탠드가 소파 왼쪽에 설 때 갓이 소파 위로 오도록)"""
     shp, ci = cur('lamp'); _, c, d = COLORS['lamp'][ci]
     if shp == 'a':
         s.R(x, ytop+12, x+2, yb, 'O'); s.R(x-4, yb, x+6, yb+3, 'O')
@@ -134,11 +135,12 @@ def floorlamp(s, x, ytop, yb):
         s.R(x-5, yb-2, x+8, yb+3, 'O'); s.R(x-4, yb-1, x+7, yb+1, 'greyD')
         top = ytop - 6
         s.R(x, top + 10, x+2, yb-1, 'O')
-        cx, r = x - 12, 12      # 봉 꼭대기에서 왼쪽으로 반원을 그리며 넘어간다(끊김 없이 1도 간격)
+        sg = 1 if flip else -1
+        cx, r = x + 1 + sg * 13, 12      # 봉 꼭대기에서 왼쪽(flip이면 오른쪽)으로 반원을 그리며 넘어간다(끊김 없이 1도 간격)
         for t in range(0, 181):
-            a = math.radians(t); px_, py_ = cx + r * math.cos(a), top + 10 - r * math.sin(a)
+            a = math.radians(t); px_, py_ = cx - sg * r * math.cos(a), top + 10 - r * math.sin(a)
             s.R(round(px_), round(py_), round(px_) + 2, round(py_) + 2, 'O')
-        hx = cx - r
+        hx = cx + sg * r
         s.R(hx, top + 10, hx + 2, top + 16, 'O')
         s.d.chord([hx - 8, top + 14, hx + 10, top + 32], 180, 360, fill=K['O'])
         s.d.chord([hx - 7, top + 15, hx + 9, top + 31], 180, 360, fill=K[c])

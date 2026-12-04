@@ -215,7 +215,7 @@ def L2(theme='attic'):
        'rug':[F_(lambda:rug(s,192,258,86,18),0)],
        'pile':[F_(lambda:pile(s,116,262,[(20,BOOKS[2],0),(18,BOOKS[9],2),(16,BOOKS[0],1)]),262)],
        'plant':[F_(lambda:pot_plant(s,338,276,True),276)],
-       'lamp':[F_(lambda:floorlamp(s,320,194,258),261)],
+       'lamp':[F_(lambda:floorlamp(s,20,194,256,flip=True),259)],
        'deco':[W_(lambda:postcard(s,170,104)),W_(lambda:frame(s,192,104,22,16))],
        'chair':[F_(lambda:armchair(s,40,264),264),F_(lambda:sidetable(s,90,260),260)],
        'pendant':[W_(lambda:variants.chandelier(s,192,0,12,64))],
@@ -356,7 +356,7 @@ LEVELS=[_decorated(b) for b in (L1,L2,L3,L4)]
 # 저녁·밤·새벽에 켜지는 조명이 밝히는 범위(타원 중심 x,y와 반지름). 아이템이 켜져 있을 때만 적용.
 LIGHTS=[
  [dict(id='desklamp',x=109,y=180,rx=58,ry=52),dict(id='pendant',x=144,y=34,rx=44,ry=32),dict(id='pendant',x=144,y=150,rx=132,ry=100),dict(id='lamp',x=267,y=158,rx=40,ry=52)],
- [dict(id='desklamp',x=119,y=230,rx=62,ry=56),dict(id='pendant',x=192,y=44,rx=58,ry=42),dict(id='pendant',x=192,y=200,rx=176,ry=128),dict(id='lamp',x=321,y=226,rx=46,ry=58)],
+ [dict(id='desklamp',x=119,y=230,rx=62,ry=56),dict(id='pendant',x=192,y=44,rx=58,ry=42),dict(id='pendant',x=192,y=200,rx=176,ry=128),dict(id='lamp',x=21,y=226,rx=46,ry=58,flip=1)],
  [dict(id='desklamp',x=183,y=294,rx=70,ry=62),dict(id='pendant',x=256,y=66,rx=80,ry=58),dict(id='pendant',x=256,y=270,rx=236,ry=170),dict(id='lamp',x=77,y=288,rx=52,ry=60)],
  [dict(id='desklamp',x=207,y=438,rx=80,ry=70),dict(id='pendant',x=384,y=88,rx=108,ry=78),dict(id='pendant',x=384,y=410,rx=350,ry=240),dict(id='lamp',x=607,y=442,rx=62,ry=66)]]
 NAMES=['클로즈업','방','큰 서재','복층 서재']
@@ -483,7 +483,7 @@ def export(outdir='.'):
         lv['lights']=[]
         for l in LIGHTS[li]:
             if l['id'] in variants.LIGHT_SHIFT:
-                for sh,(dx,dy) in variants.LIGHT_SHIFT[l['id']].items(): lv['lights'].append(dict(l,x=l['x']+dx,y=l['y']+dy,shape=sh))
+                for sh,(dx,dy) in variants.LIGHT_SHIFT[l['id']].items(): lv['lights'].append({**{k:v for k,v in l.items() if k!='flip'},'x':l['x']+(-dx+2 if l.get('flip') and dx else dx),'y':l['y']+dy,'shape':sh})
             else: lv['lights'].append(l)
         levels.append(lv);lv['_lays']=lays
         print(NAMES[li],len(lays),'layers','capacity',lv['cap'])

@@ -24,12 +24,14 @@ type XY = [number, number];
 export interface LevelSlots {
   floor?: [number, number, 'L' | 'M'][];
   /** top: [x, 놓이는 y, (바닥 물건 위라면) 그 물건의 바닥 y — 캐릭터·물건과 앞뒤를 맞춘다] */
-  top?: (XY | [number, number, number])[]; hang?: XY[]; wall?: XY[]; pillar?: XY[]; rail?: XY[]; bed?: XY[];
+  top?: (XY | [number, number, number])[];
+  /** hang: [x, 천장 y, 끈을 더 내린 길이] — 화분 높이를 제각각으로 */
+  hang?: (XY | [number, number, number])[]; wall?: XY[]; pillar?: XY[]; rail?: XY[]; bed?: XY[];
   sym?: [number, number, number][];
 }
 export interface PlantsData { plants: PlantDef[]; cats: { id: PlantCat; name: string }[]; slots: LevelSlots[] }
 
-export interface Slot { key: string; kind: SlotKind; x: number; y: number; size?: 'L' | 'M'; top?: number; depth?: number }
+export interface Slot { key: string; kind: SlotKind; x: number; y: number; size?: 'L' | 'M'; top?: number; depth?: number; drop?: number }
 export interface GardenEntry { p: string; s: string }
 
 export const SLOT_KIND: Record<PlantSlot, SlotKind> = {
@@ -55,7 +57,8 @@ export function levelSlots(data: PlantsData, li: number): Slot[] {
   const L = data.slots[Math.min(li, data.slots.length - 1)] ?? {}, out: Slot[] = [];
   L.floor?.forEach(([x, y, size], i) => out.push({ key: `floor${i}`, kind: 'floor', x, y, size }));
   L.top?.forEach(([x, y, depth], i) => out.push({ key: `top${i}`, kind: 'top', x, y, ...(depth ? { depth } : {}) }));
-  (['hang', 'wall', 'pillar', 'rail', 'bed'] as const).forEach((k) => L[k]?.forEach(([x, y], i) => out.push({ key: `${k}${i}`, kind: k, x, y })));
+  L.hang?.forEach(([x, y, drop], i) => out.push({ key: `hang${i}`, kind: 'hang', x, y, ...(drop ? { drop } : {}) }));
+  (['wall', 'pillar', 'rail', 'bed'] as const).forEach((k) => L[k]?.forEach(([x, y], i) => out.push({ key: `${k}${i}`, kind: k, x, y })));
   L.sym?.forEach(([x, y, top], i) => out.push({ key: `sym${i}`, kind: 'sym', x, y, top }));
   return out;
 }
@@ -74,7 +77,7 @@ export function placeGarden(data: PlantsData, li: number, g: GardenEntry[]): Pla
     if (!p || !s || used.has(s.key) || !fits(p, s)) continue;
     used.add(s.key);
     const topAnchor = p.slot === 'hang' || p.slot === 'railTop' || p.slot === 'symTop';
-    const ty = p.slot === 'symTop' ? (s.top ?? 0) : p.slot === 'railTop' ? s.y - 2 : s.y;
+    const ty = p.slot === 'symTop' ? (s.top ?? 0) : p.slot === 'railTop' ? s.y - 2 : s.y + (s.drop ?? 0);
     const floorish = s.kind === 'floor' || s.kind === 'bed' || (s.kind === 'sym' && !topAnchor) || !!s.depth;
     out.push({ plant: p, slot: s, x: s.x - p.ax, y: ty - p.ay, layer: floorish ? 'floor' : 'back', base: s.depth ? s.depth + 0.5 : s.y, order: BACK_ORDER[s.kind] });
   }

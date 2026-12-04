@@ -80,7 +80,7 @@ export function Garden({ r }: { r: Renderer }) {
             <div className="gsel" style={{ left: pct(selDraw.x, L.W), top: pct(selDraw.y, L.H), width: pct(selDraw.plant.w, L.W), height: pct(selDraw.plant.h, L.H) }} />
           )}
           {L && marks.map((s) => {
-            const y = s.kind === 'hang' ? s.y + 8 : s.kind === 'sym' && target?.slot === 'symTop' ? (s.top ?? 0) + 30 : s.y - 6;
+            const y = s.kind === 'hang' ? s.y + (s.drop ?? 0) + 8 : s.kind === 'sym' && target?.slot === 'symTop' ? (s.top ?? 0) + 30 : s.y - 6;
             return (
               <button key={s.key} className={`gmark free ${s.kind}`} style={{ left: `clamp(16px, ${pct(s.x, L.W)}, calc(100% - 16px))`, top: `clamp(16px, ${pct(y, L.H)}, calc(100% - 16px))` }}
                 aria-label={mode.kind === 'move' ? '여기로 옮기기' : '여기에 심기'} onClick={() => tapSlot(s)}>+</button>
