@@ -162,10 +162,10 @@ def back(hair, outfit, breath=0, hc=HC):
 # ======================================================================
 # 옆얼굴: 앞모습 머리 윤곽 안에서, 얼굴 쪽(오른쪽) 아래만 살색. 얼굴 앞쪽 옆머리는 뺀다
 def side_edge(y, fringe):
-    """머리카락-얼굴 경계 x: 관자놀이(앞머리 바로 아래)는 조금 앞, 귀 높이에서 가장 뒤, 턱은 앞으로"""
-    if y < fringe + 2: return 14
-    if y < 18: return 12
-    return 12 + (y - 17)
+    """머리카락-얼굴 경계 x: 관자놀이(앞머리 바로 아래)만 조금 앞, 그 아래는 귀 뒤로 곧게 내려간다.
+    (예전엔 턱 쪽으로 갈수록 머리가 앞으로 나와 뺨·턱을 덮었다 → 머리카락이 뺨에 붙어 보였다)"""
+    if y < fringe + 2: return 13
+    return 11 if y < 21 else 11 + (y - 20)   # 턱 뒤만 살짝 둥글게
 def side_head(p, hair, HB, HD, HL):
     st = STYLE.get(hair, {}); fr = st.get('fringe', 10)
     hairm, tie, ears = head_shape(hair)
@@ -174,14 +174,15 @@ def side_head(p, hair, HB, HD, HL):
     for (x, y) in m: p.P(x, y, HB)
     for (x, y) in m:
         if in_face(x, y) and y >= fr and x >= side_edge(y, fr): p.P(x, y, 'skin')
-    for y in range(fr, 23):                                           # 뺨 경계 그늘
+    for y in range(fr, 23):                                           # 경계: 머리카락 쪽 끝을 짙게(뺨은 깨끗하게)
         e = side_edge(y, fr)
-        if (e, y) in m and in_face(e, y): p.P(e, y, 'skinD')
+        if (e - 1, y) in m: p.P(e - 1, y, HD)
+        if y < fr + 2 and (e, y) in m and in_face(e, y): p.P(e, y, 'skinD')   # 앞머리 바로 아래만 살짝 그늘
     for x in range(14, 25):                                           # 앞머리 끝 그늘
         if (x, fr - 1) in m: p.P(x, fr - 1, HD)
     for x, y in [(8, 2), (9, 1), (10, 1), (11, 0), (12, 0), (7, 3)]:
         if (x, y) in m: p.P(x, y, HL)
-    if st.get('ear'): p.R(11, 13, 14, 16, 'skin'); p.P(12, 14, 'skinD'); p.P(11, 13, HD)
+    if st.get('ear'): p.R(11, 13, 14, 17, 'skin'); p.P(12, 14, 'skinD'); p.P(12, 15, 'skinD'); p.P(10, 13, HD); p.P(10, 16, HD)   # 귀: 머리 끝 바로 앞
     if st.get('curls'):
         for cx, cy in CURLS[:8] + [(6, 14), (9, 17)]:
             p.E([cx - 2, cy - 2, cx + 2, cy + 2], HB); p.P(cx - 1, cy + 2, HD); p.P(cx, cy + 2, HD); p.P(cx - 1, cy - 1, HL)
@@ -251,8 +252,8 @@ def side(hair, outfit, breath=0, frame=None, talk=False, hc=HC):
     # ---- 머리(앞모습과 같은 원) + 얼굴 ----
     side_head(p, hair, HB, HD, HL)
     if STYLE.get(hair, {}).get('tail'): p.R(2, 6, 5, 9, 'red'); p.P(2, 8, 'redD')   # 머리끈은 머리 위에
-    p.R(18, 14, 20, 17, 'O'); p.P(19, 14, 'white')                    # 눈(앞모습과 같은 높이·크기)
-    p.R(16, 18, 19, 19, 'pink')
+    p.R(19, 14, 21, 17, 'O'); p.P(20, 14, 'white')                    # 눈(앞모습과 같은 높이·크기, 얼굴 앞쪽으로)
+    p.R(18, 18, 21, 19, 'pink')                                       # 볼터치: 머리카락에서 떨어진 앞쪽
     if talk: p.R(20, 19, 22, 21, 'redD'); p.P(20, 20, 'O')
     else: p.R(20, 20, 22, 21, 'redD')
     p.outline()
