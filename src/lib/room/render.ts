@@ -155,13 +155,20 @@ const ctx2d = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently:
 
 export function createRenderer(la: LoadedArt) {
   const { art, img, plants } = la;
+  /** 창 유리 + (뚫린 방이면) 시간대별 바깥 풍경 한 장 — 둘 다 방 그늘을 받지 않고 그 시간대 그림으로 바뀐다 */
+  const winsOf = (L: ArtLevel, theme: ThemeKey, tod: Tod) => [
+    ...L.win.map((w) => ({ x: w.x, y: w.y, src: (w.img[theme] ?? w.img.attic)[tod] })),
+    ...(L.sky?.[theme]?.[tod] ? [{ x: 0, y: 0, src: L.sky[theme]![tod]! }] : []),
+  ];
+  /** 뚫린 방(벽이 없는 스타일)에선 벽에 거는 물건(액자·창 커튼)을 걸 데가 없다 */
+  const WALL_ONLY = new Set<ItemId>(['deco', 'valance']);
   const gardenOf = (li: number, st: RoomState) => (plants ? placeGarden(plants, li, parseGarden(st.picks)) : []);
   /** 이 상태의 방을 그리는 데 필요한 그림을 받아 둔다(renderWorld 전에 부른다) */
   async function prepare(st: RoomState) {
     const { li } = pickLevel(art, st.books), L = art.levels[li];
     const theme = st.theme ?? autoTheme(st.books), tod = st.tod ?? autoTod();
-    const on = (id: ItemId) => itemOn(art, id, st.books.length, st.itemsOff);
-    const paths = [L.bg[theme] ?? L.bg.attic, ...L.win.map((w) => (w.img[theme] ?? w.img.attic)[tod]),
+    const on = (id: ItemId) => itemOn(art, id, st.books.length, st.itemsOff) && !(art.themes[theme]?.open && WALL_ONLY.has(id));
+    const paths = [L.bg[theme] ?? L.bg.attic, ...winsOf(L, theme, tod).map((w) => w.src),
       ...L.items.filter((it) => on(it.id) && (!it.var || it.var === pickedVar(art, it.id, st.picks))).map((it) => it.img),
       ...gardenOf(li, st).map((g) => g.plant.img)];
     await la.need(paths);
@@ -174,7 +181,7 @@ export function createRenderer(la: LoadedArt) {
     const { li, placed, overflow } = pickLevel(art, st.books);
     const L = art.levels[li];
     const theme = st.theme ?? autoTheme(st.books), tod = st.tod ?? autoTod();
-    const on = (id: ItemId) => itemOn(art, id, n, st.itemsOff);
+    const on = (id: ItemId) => itemOn(art, id, n, st.itemsOff) && !(art.themes[theme]?.open && WALL_ONLY.has(id));
     const vOk = (it: { id: ItemId; var?: string }) => !it.var || it.var === pickedVar(art, it.id, st.picks);
     const back = canvas(L.W, L.H), x = ctx2d(back);
     x.drawImage(img(L.bg[theme] ?? L.bg.attic), 0, 0);
@@ -186,7 +193,7 @@ export function createRenderer(la: LoadedArt) {
       if (bd[i + 3] && gd[i] === 70 && gd[i + 1] === 44 && gd[i + 2] === 32) { gd[i] = bd[i]; gd[i + 1] = bd[i + 1]; gd[i + 2] = bd[i + 2]; }
     x.putImageData(bg, 0, 0);
     // 창밖 풍경은 책 처리 뒤에
-    const winImgs = L.win.map((w) => ({ w, im: img((w.img[theme] ?? w.img.attic)[tod]) }));
+    const winImgs = winsOf(L, theme, tod).map((w) => ({ w, im: img(w.src) }));
     winImgs.forEach(({ w, im }) => x.drawImage(im, w.x, w.y));
     // 자랑 책장
     const hits: Hit[] = placed.map((p) => ({ book: p.book, x: p.x, y: p.y, w: p.w, h: p.h }));

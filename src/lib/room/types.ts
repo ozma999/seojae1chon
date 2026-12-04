@@ -1,5 +1,5 @@
 export type Tod = '새벽' | '낮' | '노을' | '밤';
-export type ThemeKey = 'attic' | 'space' | 'manga' | 'study';
+export type ThemeKey = 'attic' | 'space' | 'manga' | 'study' | 'aqua' | 'forest' | 'snow' | 'island';
 export type Genre = 'lit' | 'sf' | 'manga' | 'hum';
 export type ItemId =
   | 'desklamp' | 'rug' | 'pile' | 'plant' | 'lamp' | 'deco' | 'chair'
@@ -11,7 +11,8 @@ export interface ArtManifest {
   avatar: { img: string; w: number; h: number; hairs: string[]; outfits: string[] };
   /** vars: 꾸미기 선택지(첫 번째가 기본). key = 모양 글자(+색 번호), 예: 'b1' */
   itemdefs: { id: ItemId; th: number; name: string; vars?: { key: string; name: string }[] }[];
-  themes: Record<ThemeKey, { name: string; genre: Genre; scene: string }>;
+  /** open: 벽 없이 지붕과 기둥만 있는 방(바깥 풍경이 다 보인다) */
+  themes: Record<ThemeKey, { name: string; genre: Genre; scene: string; open?: boolean }>;
   tods: Tod[];
   pal: [number, number, number][];
 }
@@ -21,6 +22,8 @@ export interface ArtLevel {
   H: number;
   bg: Record<ThemeKey, string>;
   win: { x: number; y: number; img: Record<ThemeKey, Record<Tod, string>> }[];
+  /** 뚫린 방의 바깥 풍경(방 크기, 바깥만 불투명) — 낮 말고 새벽·노을·밤 그림 */
+  sky?: Partial<Record<ThemeKey, Partial<Record<Tod, string>>>>;
   items: { id: ItemId; x: number; y: number; kind: 'wall' | 'floor'; base: number; img: string; var?: string }[];
   /** [x0, x1, 바닥 y, 최대 높이] */
   slots: [number, number, number, number][];

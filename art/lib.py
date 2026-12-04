@@ -90,6 +90,7 @@ class Scene:
         s.R(bx0,by0-1,bx1,by0,'O');s.line((0,lt[1]),(bx0,by0));s.line((W,rt[1]),(bx1,by0))
         for x in range(bx0+10,bx1-4,24): s.R(x,1,x+1,by0-1,T['beam'])
         s.lt,s.lb,s.rt,s.rb=lt,lb,rt,rb
+        s.shell_im=s.im.copy()   # 뚫린 방: 이 뒤로도 그대로인 벽 픽셀만 바깥 풍경으로 바꾼다
     # ---------- shelf with depth ----------
     def shelf(s,x0,y0,x1,rows,dep=6,inner=True):
         FY=s.FY;y1=FY+dep;vx,vy=s.vp
@@ -99,8 +100,9 @@ class Scene:
         if x0>vx: tl=(min(tl[0],x0-5),tl[1]);bl=(min(bl[0],x0-5),bl[1])
         # cast shadow on wall (away from light/center) + floor contact
         sh1,sh2=s.T['sh1'],s.T['sh2']
-        if x1<vx: s.R(x0-5,y0+4,x0,FY,sh1);s.R(x0-7,y0+6,x0-5,FY,sh2)
-        if x0>vx: s.R(x1,y0+4,x1+5,FY,sh1);s.R(x1+5,y0+6,x1+7,FY,sh2)
+        if s.T.get('open'): pass
+        elif x1<vx: s.R(x0-5,y0+4,x0,FY,sh1);s.R(x0-7,y0+6,x0-5,FY,sh2)
+        elif x0>vx: s.R(x1,y0+4,x1+5,FY,sh1);s.R(x1+5,y0+6,x1+7,FY,sh2)
         s.poly([(x0-2,y1),(x1+2,y1),(x1+2+3,y1+3),(x0-2-3,y1+3)],'wood',False)
         s.R(x0-3,y1,x1+3,y1+3,'wood')
         # side panel

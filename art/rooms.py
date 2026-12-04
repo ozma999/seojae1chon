@@ -3,7 +3,7 @@ from lib import Scene, BOOKS, K
 from scenes import plant, floorlamp, pendant, rug, mug, brag
 import windows, materials
 from PIL import Image, ImageDraw
-import json, base64, io, os, random
+import json, base64, io, os, random, math
 
 SENT=(255,0,255)   # 팔레트에 없는 표시색: 창 유리 자리, 아이템 레이어 추출에 쓴다
 
@@ -18,6 +18,19 @@ THEMES={
  'manga':dict(name='만화방',genre='manga',scene='도시',
    wall=M.dots,wallk=['cream','pink','wallS','white'],side=['wallS','pink','wallD','cream'],
    floor=M.check,floork=['white','wallS','wallD','white'],ceil='red',beam='redD',base='redD',sh1='wallD',sh2='wallS'),
+ # 뚫린 방: 벽 대신 바깥 풍경(backdrops.py), 지붕과 기둥만 남는다. 벽 색(wallk)은 바뀔 자리 표시일 뿐
+ 'aqua':dict(name='수족관',genre='sf',scene='바닷속',open=True,
+   wall=lambda x,y,s:0,wallk=['sea']*4,side=['seaD']*4,
+   floor=M.tile,floork=['navy','navyD','navyD','teal'],ceil='navyD',beam='teal',base='navyD',sh1='navyD',sh2='navy',post=('grey','greyD')),
+ 'forest':dict(name='숲속',genre='hum',scene='숲',open=True,
+   wall=lambda x,y,s:0,wallk=['sky']*4,side=['skyL']*4,
+   floor=M.grass,floork=['green','greenD','greenD','yellow'],ceil='woodD',beam='wood',base='greenD',sh1='greenD',sh2='green',post=('wood','woodD')),
+ 'snow':dict(name='설원',genre='lit',scene='설산',open=True,
+   wall=lambda x,y,s:0,wallk=['sky']*4,side=['skyL']*4,
+   floor=M.hplank,floork=['wood','woodD','woodD','white'],ceil='woodD',beam='O',base='woodD',sh1='skyL',sh2='white',post=('wood','woodD')),
+ 'island':dict(name='바다 위 섬',genre='manga',scene='바다',open=True,
+   wall=lambda x,y,s:0,wallk=['sky']*4,side=['skyL']*4,
+   floor=M.vplank,floork=['floorL','woodL','woodL','cream'],ceil='yellowD',beam='woodD',base='woodL',sh1='floorL',sh2='cream',post=('woodL','wood')),
  'study':dict(name='서고',genre='hum',scene='숲',
    wall=lambda x,y,s:1 if x%8==0 else 0,wallk=['greenD','green','greenD','green'],side=['greenD','green','greenD','green'],
    floor=M.hplank,floork=['wood','woodD','woodD','woodL'],ceil='woodD',beam='O',base='woodD',sh1='navyD',sh2='greenD'),
@@ -27,6 +40,7 @@ PAL=list(K.values())
 SKYPAL=[K[k] for k in ('navyD','navy','blue','sky','skyL','white','purple','pink','orange','yellow','red','redD','O','sea','cream')]
 def spec(key):
     return {k:v for k,v in THEMES[key].items() if k not in('name','genre','scene')}
+OPEN={k for k,v in THEMES.items() if v.get('open')}
 
 # ---------- 3D helpers ----------
 def box3d(s,x0,y0,w,h,d,top,front,side):
@@ -148,6 +162,7 @@ def cushions(s,x,y):
 def glass(s,box):
     s.glass.append(box)
 def win(s,x0,y0,x1,y1,arch=False,lift=0):
+    if s.T.get('open'): return   # 뚫린 방엔 창이 없다(바깥이 다 보인다)
     s.box(x0-4,y0-4,x1+4,y1+4,'wood');s.R(x0-3,y1+1,x1+3,y1+3,'woodL')
     s.d.rectangle([x0,y0,x1-1,y1-1],fill=SENT);glass(s,(x0,y0,x1,y1));s.lift[(x0,y0,x1,y1)]=lift
     my=(y0+y1)//2;mx=(x0+x1)//2
@@ -159,6 +174,7 @@ def win(s,x0,y0,x1,y1,arch=False,lift=0):
             for x in list(range(x0,x0+w))+list(range(x1-w,x1)): px[x,y0+i]=K[s.wall_key(x,y0+i)]
             s.P(x0+w,y0+i,'O');s.P(x1-w-1,y0+i,'O')
 def side_win(s,side,x_a,x_b,Ya,Yb):
+    if s.T.get('open'): return
     s.side_quad(side,x_a,x_b,Ya-3,Yb+3,'wood')
     xa,xb=x_a+(2 if side=='L' else -2),x_b+(-2 if side=='L' else 2)
     pts=[(xa,s.sidey(xa,Ya,side)),(xb,s.sidey(xb,Ya,side)),(xb,s.sidey(xb,Yb,side)),(xa,s.sidey(xa,Yb,side))]
@@ -307,6 +323,8 @@ SHELF_TINT={   # 나무색 → 스타일 색(배경 그림의 책장·창틀·�
  'space':{'woodL':'white','wood':'grey','woodD':'greyD'},          # 금속 선반
  'manga':{'woodL':'white','wood':'cream','woodD':'wallD'},         # 흰 책장
  'study':{'woodL':'wood','wood':'woodD','woodD':'O'},              # 짙은 마호가니
+ 'aqua':{'woodL':'white','wood':'teal','woodD':'navy'},            # 물빛 선반
+ 'island':{'woodL':'floorL','wood':'woodL','woodD':'wood'},        # 밝은 대나무
 }
 def theme_deco(s,tk):
     T=s.T;FY=s.FY;px=s.im.load();W,H=s.W,s.H
@@ -321,6 +339,7 @@ def theme_deco(s,tk):
             for y in range(max(0,ceilline(x)),min(H,floorline(x)+1)):
                 c=px[x,y]
                 if c in src: px[x,y]=src[c]
+    if tk in OPEN: open_room(s,tk,ceilline,floorline)
     # 1) 벽 아래 판넬(다락방·서고): 벽색 픽셀만 칠해서 책장·창은 건드리지 않는다
     if tk in('attic','study'):
         ph=max(18,(FY-s.by0)//6)
@@ -348,6 +367,73 @@ def theme_deco(s,tk):
         by=s.by0+3
         s.R(0,by,W,by+t,'wood');s.R(0,by,W,by+1,'woodL');s.R(0,by+t,W,by+t+1,'O');s.R(0,by-1,W,by,'O')
         for x in range(sw//2,W-sw//2,max(40,W//8)): s.R(x,by+1,x+2,by+t-1,'woodD')   # 들보 못 자리
+def open_room(s,tk,ceilline,floorline):
+    """벽이었던 자리(그 뒤로 아무것도 그려지지 않은 픽셀)를 바깥 풍경으로 바꾸고, 지붕 끝·기둥을 단다."""
+    import backdrops
+    T=s.T;W,H,FY=s.W,s.H,s.FY;vy=s.vp[1]
+    hz=int(vy+(FY-vy)*.4)
+    bd=backdrops.PAINT[tk](W,H,hz,FY).load()
+    px=s.im.load();sp=s.shell_im.load();out=set()
+    for x in range(W):
+        for y in range(max(0,ceilline(x)),min(H,floorline(x))):
+            if px[x,y]==sp[x,y]: px[x,y]=bd[x,y];out.add((x,y))
+    s.outside=out
+    o=lambda x,y,c: (x,y) in out and s.P(x,y,c)
+    pc,pd=T['post']
+    # 기둥: 뒤 모서리 둘 + 화면 양끝(앞 모서리)
+    pw=max(3,W//96)
+    for x0 in (s.bx0-pw//2,s.bx1-pw//2):
+        for x in range(x0,x0+pw):
+            for y in range(s.by0,FY): o(x,y,'O' if x in(x0,x0+pw-1) else pc)
+    fw=max(5,W//48)
+    for x0,side in ((0,'L'),(W-fw,'R')):
+        for x in range(x0,x0+fw):
+            for y in range(ceilline(x),floorline(x)):
+                c='O' if x in(x0,x0+fw-1) else (pd if (x-x0)>fw*.6 else pc)
+                if 0<=y<H: s.P(x,y,c)
+    if tk=='aqua':   # 유리벽 창살(뒷벽은 세로, 바닥 쪽은 가로 턱)
+        for x in range(s.bx0,s.bx1):
+            if (x-s.bx0)%max(40,W//6) in(0,1):
+                for y in range(s.by0,FY): o(x,y,'greyD' if (x-s.bx0)%max(40,W//6) else 'grey')
+        for x in range(W):
+            fy=floorline(x)
+            for y in range(fy-3,fy): o(x,y,'greyD' if y<fy-1 else 'O')
+    r=random.Random(len(tk)*7)
+    for x in range(fw,W-fw):     # 지붕 끝 장식: 고드름 / 짚 술 / 덩굴
+        cy=ceilline(x)
+        if tk=='snow' and r.random()<.35:
+            n=r.randint(2,6)*max(1,W//384)
+            for j in range(n): o(x,cy+j,'white' if j<n-1 else 'skyL')
+        elif tk=='island':
+            n=3+((x*7)%5)+((x//3)%2)*2
+            for j in range(n): o(x,cy+j,'O' if j==n-1 else ('yellow' if (x+j)%3 else 'yellowD'))
+        elif tk=='forest' and r.random()<.05:
+            n=r.randint(6,22)*max(1,W//384)
+            for j in range(n):
+                xx=x+int(1.5*math.sin(j*.4))
+                o(xx,cy+j,'greenD' if j%4 else 'green')
+                if j%5==2: o(xx+1,cy+j,'green')
+# 뚫린 방의 바깥 풍경을 시간대 색으로: 32색 안에서 한 색 → 다른 한 색(방 그늘과 달리 눈은 푸르게, 노을엔 분홍빛으로)
+TOD_REMAP={
+ '새벽':dict(sky='blue',skyL='pink',white='skyL',cream='pink',sea='seaD',teal='sea',green='greenD',floorL='wallS',yellow='cream'),
+ '노을':dict(sky='purple',skyL='orange',white='pink',cream='orange',sea='seaD',seaD='navy',teal='seaD',green='greenD',greenD='navy',
+            floorL='woodL',yellow='orange',grey='purple',greyD='navy',blue='navy'),
+ '밤':dict(sky='navyD',skyL='blue',white='skyL',cream='greyD',green='greenD',greenD='navy',teal='navy',yellow='yellowD',floorL='wallD',
+           woodL='wood',wood='woodD',woodD='deep',sea='navy',seaD='navyD',blue='navy',navy='navyD',grey='greyD',greyD='navy',
+           orange='redD',red='redD',pink='purple',yellowD='woodD',wallD='woodD',wallS='wallD',purple='navy'),
+}
+def sky_imgs(s,bg):
+    """바깥 픽셀만 남긴 시간대별 그림(낮은 배경 그대로라 필요 없다). 밤엔 하늘에 별."""
+    out={};src=bg.load();W,H=s.W,s.H
+    for tod,m in TOD_REMAP.items():
+        mp={K[a]:K[b] for a,b in m.items()}
+        im=Image.new('RGBA',(W,H),(0,0,0,0));d=im.load()
+        for (x,y) in s.outside:
+            c=src[x,y];c2=mp.get(c,c)
+            if tod=='밤' and c==K['sky'] and ((x*73856093)^(y*19349663))%53==0: c2=K['white' if (x+y)%3 else 'yellow']
+            d[x,y]=c2+(255,)
+        out[tod]=durl(im)
+    return out
 def _decorated(bld):
     def f(tk):
         s,items,foot=bld(tk);theme_deco(s,tk);return s,items,foot
@@ -474,8 +560,12 @@ def export(outdir='.'):
             assert set(c for _,c in bg.getcolors(4096))<=set(PAL)
             lv['bg'][tk]=durl(bg)
             for tod in TODS:
+                if tk in OPEN:   # 뚫린 방엔 창이 없다 → 빈 그림(1×1 투명)
+                    for w in lv['win']: w['img'].setdefault(tk,{})[tod]=durl(Image.new('RGBA',(1,1),(0,0,0,0)))
+                    continue
                 for k,(xy,w) in enumerate(window_imgs(s,mask,THEMES[tk]['scene'],tod)):
                     lv['win'][k]['img'].setdefault(tk,{})[tod]=durl(w)
+            if tk in OPEN: lv.setdefault('sky',{})[tk]=sky_imgs(s,bg)
             previews[(li,tk)]=(bg.copy(),day,foot)
             if tk=='attic': bg.save(os.path.join(outdir,f'empty_lv{li+1}.png'))
         lv['img']=lv['bg']['attic']   # 이전 버전 호환
@@ -498,5 +588,5 @@ if __name__=='__main__':
         compose(bg,[],L['_lays']).convert('RGB').save(f'preview_lv{li+1}.png')
     for L in lv: L.pop('_lays')
     d=json.load(open('art.json'));d['levels']=lv;d['itemdefs']=[dict(id=i,th=t,name=n,**({'vars':variants.defs(i)} if i in variants.SHAPES else {})) for i,t,n in ITEMS]
-    d['themes']={k:dict(name=v['name'],genre=v['genre'],scene=v['scene']) for k,v in THEMES.items()};d['tods']=TODS;d['pal']=[list(c) for c in PAL]
+    d['themes']={k:dict(name=v['name'],genre=v['genre'],scene=v['scene'],**({'open':True} if v.get('open') else {})) for k,v in THEMES.items()};d['tods']=TODS;d['pal']=[list(c) for c in PAL]
     open('art2.json','w').write(json.dumps(d,ensure_ascii=False));print(len(json.dumps(d))//1024,'KB')

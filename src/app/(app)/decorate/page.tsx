@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '@/components/LibraryProvider';
 import { getRenderer, type Renderer } from '@/components/RoomCanvas';
 import { Garden } from '@/components/Garden';
-import { HAIR_TH, OUTFIT_TH, pickedTheme, pickedVar } from '@/lib/room/logic';
+import { HAIR_TH, OUTFIT_TH, THEME_KEYS, pickedTheme, pickedVar } from '@/lib/room/logic';
 import type { ItemId } from '@/lib/room/types';
 import { Splash } from '@/components/Splash';
 
@@ -24,13 +24,13 @@ export default function DecoratePage() {
       <Garden r={r} />
       <h2 className="sub" id="style">방 스타일</h2>
       <div className="styles" role="group" aria-label="방 스타일">
-        {([null, 'attic', 'space', 'manga', 'study'] as const).map((k) => {
+        {[null, ...THEME_KEYS].map((k) => {
           const cur = pickedTheme(profile.picks), th = k ? r.art.themes[k] : null;
           return (
             <button key={k ?? 'auto'} className="style" aria-pressed={cur === k} onClick={() => save({ picks: { ...profile.picks, theme: k ?? '' } })}>
               {/* eslint-disable-next-line @next/next/no-img-element -- 작은 픽셀 미리보기 */}
               {k ? <img className="pix" src={`/art/${r.art.levels[1].bg[k]}`} alt="" /> : <span className="autoth">자동</span>}
-              <small>{th ? `${th.name} · ${th.scene}` : '자랑 책장 따라'}</small>
+              <small>{th ? <>{th.name}<span className="styled">{th.open ? '벽 없이 탁 트인' : `창밖 ${th.scene}`}</span></> : '자랑 책장 따라'}</small>
             </button>
           );
         })}

@@ -56,7 +56,7 @@ function FriendRoom() {
   const cast = useMemo(() => room && me && me.id !== room.profile.id
     ? [{ id: 'me', hair: me.hair, outfit: me.outfit }, { id: 'host', hair: room.profile.hair, outfit: room.profile.outfit }] : undefined, [room, me]);
   const theme = world?.theme;
-  const lines = useMemo(() => room ? makeLines(room.entries, mine, { scene: theme ? { attic: '바다', space: '우주', manga: '도시', study: '숲' }[theme] : undefined }) : undefined, [room, mine, theme]);
+  const lines = useMemo(() => room ? makeLines(room.entries, mine, { scene: theme ? { attic: '바다', space: '우주', manga: '도시', study: '숲', aqua: '바닷속', forest: '숲', snow: '눈밭', island: '바다' }[theme] : undefined, open: !!theme && ['aqua', 'forest', 'snow', 'island'].includes(theme) }) : undefined, [room, mine, theme]);
   if (err) return <p className="pad err">서재를 열지 못했어요: {err}</p>;
   if (!room || !state) return <Splash label="일촌 서재를 여는 중" />;
   const has = (e: LibraryEntry) => mine.some((m) => m.isbn === e.isbn);
@@ -97,7 +97,7 @@ function FriendRoom() {
 }
 
 const GENRES: Genre[] = ['lit', 'sf', 'manga', 'hum'];
-const SCENE: Record<string, string> = { attic: '다락방', space: '우주정거장', manga: '만화방', study: '서고' };
+const SCENE: Record<string, string> = { attic: '다락방', space: '우주정거장', manga: '만화방', study: '서고', aqua: '수족관', forest: '숲속', snow: '설원', island: '바다 위 섬' };
 
 /** 서재산책 아래 정보: 칭호 → 숫자 → 우리 사이 → 자랑 책장 → 장르 → 시리즈 → 최근 → 방 정보 */
 function FriendStats({ room, mine, books, world, now, onPick, self, rel }: {

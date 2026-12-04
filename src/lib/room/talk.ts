@@ -5,7 +5,9 @@ import { seriesProgress } from './stats';
 const cut = (s: string, n = 14) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 /** [방문자가 거는 말, 주인의 대답] 을 무작위로 하나 고른다 */
-export function makeLines(host: LibraryEntry[], mine: LibraryEntry[], opts: { scene?: string; rnd?: () => number } = {}) {
+/** 마지막 글자에 받침이 있나(이네/네) */
+const batchim = (w: string) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0; };
+export function makeLines(host: LibraryEntry[], mine: LibraryEntry[], opts: { scene?: string; open?: boolean; rnd?: () => number } = {}) {
   const rnd = opts.rnd ?? Math.random;
   const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
   const mineIsbn = new Set(mine.map((e) => e.isbn));
@@ -18,7 +20,7 @@ export function makeLines(host: LibraryEntry[], mine: LibraryEntry[], opts: { sc
     () => (done.length ? [`${cut(pick(done).name, 10)} 시리즈 많이 모았네!`, pick(['완결까지 가 보자고', '다음 권 기다리는 중', '이거 하나는 자신 있어'])] : null),
     () => (brag.length ? ['자랑 책장 멋지다', pick(['제일 아끼는 책들이야', '하나씩 골라 꽂았지', '고르느라 한참 걸렸어'])] : null),
     () => [`책이 ${host.length.toLocaleString()}권이나 되네`, pick(['아직 멀었어~', '방이 좁아지는 중', '조금씩 모았어'])],
-    () => (opts.scene ? [`창밖이 ${opts.scene}네`, pick(['여기 앉아 있으면 시간 가는 줄 몰라', '밤에 보면 더 예뻐', '그래서 이 방이 좋아'])] : null),
+    () => (opts.scene ? [opts.open ? `사방이 온통 ${opts.scene}${batchim(opts.scene) ? '이' : ''}네` : `창밖이 ${opts.scene}네`, pick(['여기 앉아 있으면 시간 가는 줄 몰라', '밤에 보면 더 예뻐', '그래서 이 방이 좋아'])] : null),
     () => [pick(['나도 이런 서재 갖고 싶다', '여기 아늑하다', '구경 잘하고 갈게']), pick(['자주 놀러 와!', '언제든 와', '다음엔 네 서재 갈게'])],
   ];
   return () => {
