@@ -519,6 +519,14 @@ a.btn.primary { color: var(--pri-ink); }
 .evempty { background: var(--panel); border: 1px dashed var(--line); border-radius: 12px; margin: 4px 16px; padding: 14px; }
 .evempty p { margin: 0 0 4px; }
 .evnote { margin-top: 14px; }
+.evjump { border: 0; background: none; padding: 0; color: var(--pri); font: inherit; font-weight: 700; cursor: pointer; }
+.evtop { justify-self: center; margin-top: 4px; padding: 6px 12px; color: var(--muted); font-size: 12px; font-weight: 400; opacity: .8; }
+/* 긴 목록 스크롤 막대(탭바·올리기 버튼 위까지). 넓은 터치 영역 안에 가는 홈과 큰 손잡이 */
+.fscroll { position: fixed; z-index: 7; top: 64px; bottom: 150px; right: max(0px, calc(50% - 260px)); width: 28px; touch-action: none; cursor: pointer; }
+.fscroll::before { content: ""; position: absolute; top: 0; bottom: 0; right: 6px; width: 4px; border-radius: 2px; background: rgba(0, 0, 0, .12); }
+.fthumb { position: absolute; right: 2px; width: 12px; height: 48px; border-radius: 6px; background: var(--pri); opacity: .75; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); transition: opacity .15s, width .15s; }
+.fscroll.drag .fthumb { opacity: 1; width: 16px; right: 0; }
+.fpg { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); white-space: nowrap; padding: 4px 10px; border-radius: 8px; background: var(--ink); color: #fff; font: 700 14px var(--font); }
 .evfab { position: fixed; right: max(16px, calc(50% - 244px)); bottom: 84px; z-index: 6; border: 0; border-radius: 99px; background: var(--pri); color: var(--pri-ink); font: 700 15px var(--font); padding: 12px 18px; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); cursor: pointer; }
 .evfab.off { background: var(--panel); color: var(--muted); border: 1px solid var(--line); box-shadow: none; font-size: 13px; }
 .volpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 10px 0 14px; }

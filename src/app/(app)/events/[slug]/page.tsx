@@ -87,6 +87,8 @@ function EventView() {
   const nextDue = fv.flatMap((b) => b.out).sort((a, b) => a.dueAt - b.dueAt)[0];
   const status = ph === 'soon' ? `${md(ev.startsAt)} 시작 · D-${dday(ev.startsAt)}` : ph === 'live' ? `진행 중 · ${md(ev.endsAt)}까지 D-${Math.max(0, dday(ev.endsAt))}` : `${md(ev.endsAt)}에 끝났어요`;
 
+  const toEdge = (to: 'top' | 'end') => window.scrollTo({ top: to === 'top' ? 0 : document.documentElement.scrollHeight, behavior: 'smooth' });
+
   return (
     <div className="event">
       <header className="evhead pad">
@@ -131,7 +133,7 @@ function EventView() {
         <span role="group" aria-label="정렬">
           {(Object.keys(SORT_NAME) as Sort[]).map((k, i) => <span key={k}>{i > 0 && ' · '}<button className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>{SORT_NAME[k]}</button></span>)}
         </span>
-        <span className="muted">{vol}권 컷 {cuts?.length ?? '–'}장</span>
+        <span className="muted">{vol}권 컷 {cuts?.length ?? '–'}장{(sorted?.length ?? 0) > 4 && <> · <button className="evjump" onClick={() => toEdge('end')}>맨 아래로 ↓</button></>}</span>
       </div>
       {fresh.length > 0 && (
         <button className="evfresh" onClick={() => document.getElementById(`cut-${fresh[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
@@ -149,7 +151,7 @@ function EventView() {
             const veil = c.spoiler && !shown.has(c.id);
             const top = REACTS.filter((r) => c.reacts[r.k] > 0).sort((a, b) => c.reacts[b.k] - c.reacts[a.k]).slice(0, 2);
             return (
-              <button key={c.id} id={`cut-${c.id}`} className={'cut' + (c.hidden ? ' hid' : '')} onClick={() => (veil ? setShown((s) => new Set(s).add(c.id)) : setOpen(c))}>
+              <button key={c.id} id={`cut-${c.id}`} data-pg={c.page ? `${c.page}쪽` : ''} className={'cut' + (c.hidden ? ' hid' : '')} onClick={() => (veil ? setShown((s) => new Set(s).add(c.id)) : setOpen(c))}>
                 <span className="cimg">
                   {/* eslint-disable-next-line @next/next/no-img-element -- 회원만 보는 서명 주소 이미지 */}
                   <img src={c.url} alt="" className={veil ? 'veil' : ''} style={{ aspectRatio: `${c.w} / ${c.h}` }} loading="lazy" draggable={false} onContextMenu={(e) => e.preventDefault()} />
@@ -162,8 +164,10 @@ function EventView() {
               </button>
             );
           })}
+          {sorted.length > 4 && <button className="evjump evtop" onClick={() => toEdge('top')}>맨 위로 ↑</button>}
         </div>
       )}
+      {(sorted?.length ?? 0) > 4 && <FastScroll />}
       <p className="pad small muted evnote">「{(ev.series ?? ev.title).replace(/[「」]/g, '')}」 컷은 감상을 나누기 위한 인용이에요. 회원만 볼 수 있고, 바깥으로 퍼 가지 말아 주세요.</p>
       {canPost ? <button className="evfab" onClick={() => setUpload(true)}>＋ 컷 올리기</button>
         : !member && ph !== 'ended' ? <button className="evfab" onClick={() => setJoin(true)}>참여하고 컷 올리기</button>
@@ -359,3 +363,42 @@ function CutSheet({ cut, admin, onClose, onChanged }: { cut: Cut; admin: boolean
     </div>
   );
 }
+
+/** 긴 컷 목록용 오른쪽 스크롤 막대: 잡고 끌거나 막대 아무 곳을 눌러 바로 이동. 끄는 동안 지금 위치의 쪽수를 보여 준다. */
+function FastScroll() {
+  const track = useRef<HTMLDivElement>(null);
+  const [st, setSt] = useState({ on: false, r: 0, drag: false, pg: '' });
+  const pgAt = () => {
+    const mid = window.innerHeight / 2;
+    let pg = '';
+    for (const el of document.querySelectorAll<HTMLElement>('[data-pg]')) { if (el.getBoundingClientRect().top > mid) break; pg = el.dataset.pg || pg; }
+    return pg;
+  };
+  useEffect(() => {
+    const upd = () => {
+      const d = document.documentElement, max = d.scrollHeight - window.innerHeight;
+      setSt((s) => ({ ...s, on: d.scrollHeight > window.innerHeight * 2.5, r: max > 0 ? Math.min(1, window.scrollY / max) : 0, pg: s.drag ? pgAt() : s.pg }));
+    };
+    upd();
+    const ro = new ResizeObserver(upd); ro.observe(document.body);
+    window.addEventListener('scroll', upd, { passive: true }); window.addEventListener('resize', upd);
+    return () => { ro.disconnect(); window.removeEventListener('scroll', upd); window.removeEventListener('resize', upd); };
+  }, []);
+  const go = (y: number) => {
+    const t = track.current; if (!t) return;
+    const b = t.getBoundingClientRect(), r = Math.max(0, Math.min(1, (y - b.top - THUMB / 2) / (b.height - THUMB)));
+    window.scrollTo({ top: r * (document.documentElement.scrollHeight - window.innerHeight) });
+  };
+  if (!st.on) return null;
+  return (
+    <div ref={track} className={'fscroll' + (st.drag ? ' drag' : '')} aria-hidden
+      onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setSt((s) => ({ ...s, drag: true, pg: pgAt() })); go(e.clientY); }}
+      onPointerMove={(e) => { if (st.drag) go(e.clientY); }}
+      onPointerUp={() => setSt((s) => ({ ...s, drag: false }))} onPointerCancel={() => setSt((s) => ({ ...s, drag: false }))}>
+      <span className="fthumb" style={{ top: `calc(${st.r} * (100% - ${THUMB}px))` }}>
+        {st.drag && st.pg && <b className="fpg">{st.pg}</b>}
+      </span>
+    </div>
+  );
+}
+const THUMB = 48;
