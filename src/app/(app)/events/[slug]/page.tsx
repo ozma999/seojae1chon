@@ -87,7 +87,7 @@ function EventView() {
         </div>
       </header>
       {ev.blurb && <p className="pad small evblurb">{ev.blurb}</p>}
-      {(ph === 'ended' || awards.length > 0) && <Awards awards={awards} ended={ph === 'ended'} endsAt={ev.endsAt} />}
+      {(ph === 'ended' || awards.length > 0) && <Awards awards={awards} ended={ph === 'ended'} />}
       {forest.length > 0 && (
         <Link href="/forest" className="evforest pad small">🌳 도서관숲 {vol}권 · {fv.length ? (freeN > 0 ? `대여 가능 ${freeN}권` : `대여 중${nextDue ? ` (${md(nextDue.dueAt)} 반납)` : ''}`) : '없어요'} · 전체 {forest.length}권</Link>
       )}
@@ -148,32 +148,27 @@ function EventView() {
   );
 }
 
-/** 명장면 수집가·공감 부자·이야기꾼: 진행 중엔 '지금 1위'(2·3등까지), 끝나면 '선정' */
-function Awards({ awards, ended, endsAt }: { awards: Award[]; ended: boolean; endsAt: number }) {
-  const [more, setMore] = useState(false);
+/** 명장면 수집가·공감 부자·이야기꾼: 진행 중엔 지금 1위, 끝나면 수상자 — 한 줄씩만 */
+function Awards({ awards, ended }: { awards: Award[]; ended: boolean }) {
   return (
     <section className={'evawards pad' + (ended ? ' done' : '')}>
-      <h2>{ended ? '🏆 같이 읽기 수상' : '🏆 지금 순위'} <small className="muted">{ended ? `${md(endsAt)} 마감 기준` : `${md(endsAt)} 마감 때 선정해요`}</small></h2>
+      <h2>{ended ? '🏆 같이 읽기 수상' : '🏆 지금 순위'}</h2>
       <ul>
         {AWARDS.map((a) => {
-          const list = awards.filter((x) => x.kind === a.k), top = list[0];
+          const top = awards.find((x) => x.kind === a.k);
           return (
             <li key={a.k}>
               <span className="aw">{a.icon} {a.name}</span>
-              {top ? <Link href={`/walk/${top.user.id}`} className="awho"><AvatarThumb hair={top.user.hair} outfit={top.user.outfit} scale={0.6} /><b>{top.user.roomName}</b> <small>{top.n}{a.unit}</small></Link>
+              {top ? <Link href={`/walk/${top.user.id}`} className="awho"><AvatarThumb hair={top.user.hair} outfit={top.user.outfit} scale={0.6} /><b>{top.user.roomName}</b></Link>
                 : <span className="small muted">아직 없어요</span>}
-              {more && list.slice(1).map((x, i) => <span key={x.user.id} className="small muted aw2">{i + 2}등 {x.user.roomName} {x.n}{a.unit}</span>)}
             </li>
           );
         })}
       </ul>
-      {AWARDS.some((a) => awards.filter((y) => y.kind === a.k).length > 1) && <button className="link inline small" onClick={() => setMore((m) => !m)}>{more ? '접기' : '2·3등 보기'}</button>}
-      <p className="small muted">명장면 수집가 = 컷을 가장 많이 올린 사람 · 공감 부자 = 공감을 가장 많이 받은 사람 · 이야기꾼 = 댓글을 가장 많이 단 사람</p>
     </section>
   );
 }
 
-/** 참여하기 / 읽은 권 바꾸기 */
 function JoinSheet({ ev, onClose, onSave }: { ev: ReadEvent; onClose: () => void; onSave: (v: number) => void }) {
   const { entries } = useLibrary();
   // 이 시리즈를 서재에 꽂았으면 가진 권 중 마지막을 기본값으로

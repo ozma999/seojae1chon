@@ -20,6 +20,12 @@ T_TEAL = ('greenD', 'teal', 'skyL')
 
 def rgba(k): return C[k] + (255,)
 
+# 자연스러운 흐트러짐: 잎마다 각도·길이·폭·휨을 조금씩 다르게, 일부는 한 톤 어둡게(뒤쪽 잎).
+#  식물마다 reseed(id)로 같은 씨앗 → 다시 내보내도 같은 그림.
+JIT = random.Random(0)
+def reseed(key): JIT.seed(sum((i + 1) * ord(c) for i, c in enumerate(str(key))))
+DOWN = {T_GREEN: T_DEEP, T_DEEP: T_DARK, T_LIME: T_GREEN, T_SAGE: ('moss', 'greenD', 'sage'), T_TEAL: ('moss', 'greenD', 'teal')}
+
 def _c(k): return k if isinstance(k, tuple) else rgba(k)
 class Spr:
     def __init__(s, w, h, ox=0, oy=0):
@@ -86,6 +92,11 @@ PROFILE = {
 }
 def leaf(s, x, y, ang, ln, wd, tones=T_GREEN, shape='lance', bend=0.0, vein=True, holes=0, split=0, mid=None):
     """잎 한 장(자기 외곽선 포함)을 s 위에 얹는다. bend=끝으로 갈수록 휘는 정도(+면 아래로)."""
+    big = ln >= 8   # 깃털 잎의 작은 잎조각은 덜 흔든다(가지런한 결은 남게)
+    ang += JIT.uniform(-.16, .16) if big else JIT.uniform(-.07, .07)
+    ln *= JIT.uniform(.84, 1.1) if big else JIT.uniform(.9, 1.08)
+    wd *= JIT.uniform(.88, 1.1); bend += JIT.uniform(-.18, .18) if big else 0
+    if big and JIT.random() < .22: tones = DOWN.get(tones, tones)
     L = s.layer(); f = PROFILE[shape]; n = max(6, int(ln))
     spine = []
     for i in range(n + 1):
@@ -126,22 +137,34 @@ def stem(s, pts, k='greenD', w=1, outline=False):
     if outline: s.put(L)
 
 def blob(s, cx, cy, rx, ry, tones, bumps=7, seed=0, out=True):
-    """수관·덤불 덩어리: 가장자리가 울퉁불퉁한 덩어리 + 3톤. 잡티 없이 큰 면으로."""
+    """수관·덤불 덩어리: 크기가 제각각인 잎 덩이를 겹쳐 울퉁불퉁한 실루엣 + 3톤.
+    안쪽엔 작은 잎무리(빛 쪽은 밝은 호, 그늘 쪽은 어두운 호), 가장자리엔 삐져나온 잎 몇 장."""
     r = random.Random(seed); L = s.layer()
-    L.ell(cx - rx, cy - ry, cx + rx, cy + ry, tones[1])
-    for i in range(bumps):
-        a = i / bumps * 6.283 + r.random() * .4; br = min(rx, ry) * (.35 + r.random() * .2)
-        bx, by = cx + math.cos(a) * rx * .85, cy + math.sin(a) * ry * .85
-        L.ell(bx - br, by - br * .85, bx + br, by + br * .85, tones[1])
+    L.ell(cx - rx * .8, cy - ry * .8, cx + rx * .8, cy + ry * .8, tones[1])
+    n = bumps + 3
+    for i in range(n):
+        a = i / n * 6.283 + r.uniform(-.35, .35); br = min(rx, ry) * r.uniform(.28, .58)
+        d = r.uniform(.62, .95)
+        bx, by = cx + math.cos(a) * rx * d, cy + math.sin(a) * ry * d - (br * .15 if math.sin(a) < 0 else 0)
+        L.ell(bx - br, by - br * .82, bx + br, by + br * .82, tones[1])
+    for i in range(max(3, n // 2)):   # 가장자리 잎 몇 장(실루엣이 동그랗지 않게)
+        a = r.uniform(0, 6.283); e = (cx + math.cos(a) * rx * 1.02, cy + math.sin(a) * ry * 1.02)
+        l = min(rx, ry) * r.uniform(.22, .34)
+        L.poly([(e[0] + math.cos(a + 1.6) * l * .35, e[1] + math.sin(a + 1.6) * l * .35), (e[0] + math.cos(a) * l, e[1] + math.sin(a) * l),
+                (e[0] + math.cos(a - 1.6) * l * .35, e[1] + math.sin(a - 1.6) * l * .35)], tones[1])
     L.shade(tones, d=max(2, round(min(rx, ry) * .3)))
-    # 안쪽 잎 덩이 경계(어두운 짧은 호)로 입체감
-    for i in range(max(2, bumps // 2)):
-        a = r.random() * 6.283; d = r.random() * .5
-        bx, by = cx + math.cos(a) * rx * d, cy + math.sin(a) * ry * d; br = min(rx, ry) * .3
-        for t in range(0, 9):
-            aa = .3 + t * .2
-            X, Y = bx + math.cos(aa) * br, by + math.sin(aa) * br * .8
-            if L.get(X, Y)[3]: L.P(X, Y, tones[0])
+    # 잎무리: 위·왼쪽(빛)은 밝은 짧은 호, 아래·오른쪽은 어두운 짧은 호 — 덩어리 안에 작은 덩이들이 보이게
+    m = int(rx * ry / 18) + 3
+    for i in range(m):
+        a = r.uniform(0, 6.283); d = math.sqrt(r.random()) * .82
+        bx, by = cx + math.cos(a) * rx * d, cy + math.sin(a) * ry * d; br = max(2, min(rx, ry) * r.uniform(.12, .22))
+        lit = (bx - cx) / rx + (by - cy) / ry < -.15
+        k = tones[2] if lit else tones[0]
+        a0 = 3.5 if lit else .3    # 빛 쪽은 덩이의 윗호, 그늘 쪽은 아랫호
+        for t in range(0, 7):
+            aa = a0 + t * .33
+            X, Y = bx + math.cos(aa) * br, by + math.sin(aa) * br * .75
+            if L.get(X, Y)[3] and L.get(X, Y + 1)[3]: L.P(X, Y, k)
     s.put(L, out)
 
 # ---------- 화분(방의 가구처럼 외곽선 + 테 + 옆면 그늘) ----------

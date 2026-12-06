@@ -118,7 +118,7 @@ def foot_width(im, ay):
     return (max(xs) - min(xs) + 1) if xs else im.width // 3
 
 def render_one(fn, anchor, name, pdir):
-    s = fn(); W = s.W - 2 * s.ox; H = s.H - s.oy; cx = s.ox + W // 2
+    P.reseed(name); s = fn(); W = s.W - 2 * s.ox; H = s.H - s.oy; cx = s.ox + W // 2
     ax, ay = (cx, s.oy) if anchor == 'top' else (cx, s.oy + H - 2)
     bb = s.im.getbbox(); im = s.im.crop(bb); ax -= bb[0]; ay -= bb[1]
     b = io.BytesIO(); im.save(b, 'PNG', optimize=True); raw = b.getvalue()
@@ -137,7 +137,7 @@ def export(out='../public/art', only=None):
         unlock = UNLOCK[cat][nth[cat]]; nth[cat] += 1
         if only and pid not in only and pid in old:
             items.append(dict(old[pid], name=name, cat=cat, slot=slot, unlock=unlock)); continue
-        s = fn(); W = s.W - 2 * s.ox; H = s.H - s.oy; cx = s.ox + W // 2
+        P.reseed(pid); s = fn(); W = s.W - 2 * s.ox; H = s.H - s.oy; cx = s.ox + W // 2
         if anchor == 'top': ax, ay = cx, s.oy
         elif anchor == 'pot': ax, ay = cx, s.oy + 12        # 책장 위에 놓고 아래로 흘러내리는 화분: 화분 바닥이 기준
         else: ax, ay = cx, s.oy + H - 2

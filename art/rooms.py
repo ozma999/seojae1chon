@@ -208,7 +208,7 @@ def L1(theme='attic'):
        'rug':[F_(lambda:rug(s,144,199,56,13),0)],
        'pile':[F_(lambda:pile(s,40,194,[(24,BOOKS[2],0),(20,BOOKS[6],3),(23,BOOKS[9],-1),(17,BOOKS[3],4)]),194)],
        'plant':[W_(lambda:pot_plant(s,240,52))],
-       'lamp':[F_(lambda:floorlamp(s,266,122,186),189)],
+       'lamp':[F_(lambda:floorlamp(s,178,128,192,flip=True),195)],
        'deco':[W_(lambda:postcard(s,108,104)),W_(lambda:side_frame(s))],
        'chair':[F_(lambda:armchair(s,190,198),198),F_(lambda:sidetable(s,240,194),194)],
        'pendant':[W_(lambda:variants.chandelier(s,144,0,9,48))],
@@ -231,7 +231,7 @@ def L2(theme='attic'):
        'rug':[F_(lambda:rug(s,192,258,86,18),0)],
        'pile':[F_(lambda:pile(s,116,262,[(20,BOOKS[2],0),(18,BOOKS[9],2),(16,BOOKS[0],1)]),262)],
        'plant':[F_(lambda:pot_plant(s,338,276,True),276)],
-       'lamp':[F_(lambda:floorlamp(s,20,194,256,flip=True),259)],
+       'lamp':[F_(lambda:floorlamp(s,28,194,258,flip=True),261)],
        'deco':[W_(lambda:postcard(s,170,104)),W_(lambda:frame(s,192,104,22,16))],
        'chair':[F_(lambda:armchair(s,40,264),264),F_(lambda:sidetable(s,90,260),260)],
        'pendant':[W_(lambda:variants.chandelier(s,192,0,12,64))],
@@ -261,7 +261,7 @@ def L3(theme='attic'):
        'pile':[F_(lambda:pile(s,170,352,[(26,BOOKS[2],0),(22,BOOKS[6],3),(24,BOOKS[9],-1),(18,BOOKS[3],4)]),352),
                F_(lambda:pile(s,392,336,[(24,BOOKS[5],0),(20,BOOKS[7],2),(22,BOOKS[4],-2)]),336)],
        'plant':[F_(lambda:pot_plant(s,452,332,True),332)],
-       'lamp':[F_(lambda:floorlamp(s,76,256,320),323)],
+       'lamp':[F_(lambda:floorlamp(s,84,250,314,flip=True),317)],
        'deco':[W_(lambda:postcard(s,236,182))],
        'chair':[F_(lambda:armchair(s,96,320),320),F_(lambda:sidetable(s,146,318),318)],
        'pendant':[W_(lambda:variants.chandelier(s,256,0,18,92))],
@@ -308,7 +308,7 @@ def L4(theme='attic'):
                F_(lambda:pile(s,600,522,[(24,BOOKS[5],0),(20,BOOKS[7],2),(22,BOOKS[4],-2)]),522),
                F_(lambda:pile(s,118,470,[(22,BOOKS[1],0),(26,BOOKS[8],-2),(20,BOOKS[10],2),(24,BOOKS[0],0),(18,BOOKS[6],3)]),470)],
        'plant':[F_(lambda:pot_plant(s,40,522,True),522),F_(lambda:pot_plant(s,700,542,True),542)],
-       'lamp':[F_(lambda:floorlamp(s,606,410,474),477)],
+       'lamp':[F_(lambda:floorlamp(s,508,402,466,flip=True),469)],
        'deco':[W_(lambda:postcard(s,354,358))],
        'chair':[F_(lambda:armchair(s,520,472),472),F_(lambda:sidetable(s,570,470),470),
                 F_(lambda:armchair(s,250,548),548),F_(lambda:sidetable(s,300,546),546)],   # 복층은 넓어서 소파 한 쌍 더
@@ -441,10 +441,10 @@ def _decorated(bld):
 LEVELS=[_decorated(b) for b in (L1,L2,L3,L4)]
 # 저녁·밤·새벽에 켜지는 조명이 밝히는 범위(타원 중심 x,y와 반지름). 아이템이 켜져 있을 때만 적용.
 LIGHTS=[
- [dict(id='desklamp',x=109,y=180,rx=58,ry=52),dict(id='pendant',x=144,y=34,rx=44,ry=32),dict(id='pendant',x=144,y=150,rx=132,ry=100),dict(id='lamp',x=267,y=158,rx=40,ry=52)],
- [dict(id='desklamp',x=119,y=230,rx=62,ry=56),dict(id='pendant',x=192,y=44,rx=58,ry=42),dict(id='pendant',x=192,y=200,rx=176,ry=128),dict(id='lamp',x=21,y=226,rx=46,ry=58,flip=1)],
- [dict(id='desklamp',x=183,y=294,rx=70,ry=62),dict(id='pendant',x=256,y=66,rx=80,ry=58),dict(id='pendant',x=256,y=270,rx=236,ry=170),dict(id='lamp',x=77,y=288,rx=52,ry=60)],
- [dict(id='desklamp',x=207,y=438,rx=80,ry=70),dict(id='pendant',x=384,y=88,rx=108,ry=78),dict(id='pendant',x=384,y=410,rx=350,ry=240),dict(id='lamp',x=607,y=442,rx=62,ry=66)]]
+ [dict(id='desklamp',x=109,y=180,rx=58,ry=52),dict(id='pendant',x=144,y=34,rx=44,ry=32),dict(id='pendant',x=144,y=150,rx=132,ry=100),dict(id='lamp',x=179,y=160,rx=40,ry=52,flip=1)],
+ [dict(id='desklamp',x=119,y=230,rx=62,ry=56),dict(id='pendant',x=192,y=44,rx=58,ry=42),dict(id='pendant',x=192,y=200,rx=176,ry=128),dict(id='lamp',x=29,y=226,rx=46,ry=58,flip=1)],
+ [dict(id='desklamp',x=183,y=294,rx=70,ry=62),dict(id='pendant',x=256,y=66,rx=80,ry=58),dict(id='pendant',x=256,y=270,rx=236,ry=170),dict(id='lamp',x=85,y=282,rx=52,ry=60,flip=1)],
+ [dict(id='desklamp',x=207,y=438,rx=80,ry=70),dict(id='pendant',x=384,y=88,rx=108,ry=78),dict(id='pendant',x=384,y=410,rx=350,ry=240),dict(id='lamp',x=509,y=434,rx=62,ry=66,flip=1)]]
 NAMES=['클로즈업','방','큰 서재','복층 서재']
 
 # ---------- 레이어 추출 ----------
