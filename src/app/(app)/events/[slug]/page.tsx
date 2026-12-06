@@ -12,6 +12,17 @@ import { cutBlob, loadPicked, sizeOf, type Crop } from '@/lib/cutimage';
 import { seriesKey } from '@/lib/books/series';
 import type { ForestBook } from '@/lib/data/types';
 
+/** 컷 순서: 쪽 순서(이야기 흐름, 같은 쪽은 먼저 올린 것부터 · 쪽 없는 옛 컷은 맨 뒤) · 최신 · 인기 */
+type Sort = 'page' | 'new' | 'hot';
+const SORT_NAME: Record<Sort, string> = { page: '쪽 순서', new: '최신', hot: '인기' };
+const SORTS: Record<Sort, (a: Cut, b: Cut) => number> = {
+  page: (a, b) => (a.page ?? 1e9) - (b.page ?? 1e9) || a.createdAt - b.createdAt,
+  new: (a, b) => b.createdAt - a.createdAt,
+  hot: (a, b) => cutScore(b) - cutScore(a) || b.createdAt - a.createdAt,
+};
+/** 등록 일시: 12.8 21:30 */
+const stamp = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
 // slug는 요청 때 정해지므로 Suspense 안에서 읽는다(cacheComponents)
 export default function EventPage() {
   return <Suspense fallback={<Splash label="같이 읽기를 여는 중" />}><EventView /></Suspense>;
@@ -19,14 +30,15 @@ export default function EventPage() {
 
 function EventView() {
   const { slug } = useParams<{ slug: string }>();
-  const { repo, say } = useLibrary();
+  const { repo, say, profile } = useLibrary();
   const er = useEvents();
   const [ev, setEv] = useState<ReadEvent | null | undefined>(undefined);
   const [admin, setAdmin] = useState(false);
   const [vol, setVol] = useState(1);
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [cuts, setCuts] = useState<Cut[] | null>(null);
-  const [sort, setSort] = useState<'hot' | 'new'>('hot');
+  const [sort, setSort] = useState<Sort>('page');
+  const [seenAt, setSeenAt] = useState(0);                         // 이 권을 지난번에 본 때(그 뒤 올라온 컷 = 새 컷)
   const [open, setOpen] = useState<Cut | null>(null);
   const [upload, setUpload] = useState(false);
   const [join, setJoin] = useState(false);
@@ -46,6 +58,14 @@ function EventView() {
   useEffect(() => { queueMicrotask(() => { loadEv().catch((x: Error) => { setEv(null); say(x.message); }); er.isAdmin().then(setAdmin, () => {}); }); }, [loadEv, er, say]);
   const loadCuts = useCallback(() => { if (ev) er.cuts(ev.id, vol).then(setCuts, (x: Error) => say(x.message)); }, [er, ev, vol, say]);
   useEffect(() => { queueMicrotask(() => { setCuts(null); loadCuts(); }); }, [loadCuts]);
+  // 권을 열 때 '지난번에 본 때'를 꺼내 두고 지금으로 바꿔 적는다(다시 불러와도 새 컷 표시는 그대로)
+  useEffect(() => {
+    if (!ev) return;
+    const k = `seojae-evseen-${ev.id}`, m: Record<string, number> = (() => { try { return JSON.parse(localStorage.getItem(k) ?? '{}'); } catch { return {}; } })();
+    const prev = m[vol] ?? Date.now();
+    m[vol] = Date.now(); localStorage.setItem(k, JSON.stringify(m));
+    queueMicrotask(() => setSeenAt(prev));
+  }, [ev, vol]);
   // 도서관숲에 이 시리즈가 있으면 권별 대여 현황
   useEffect(() => {
     if (!ev?.series) return;
@@ -53,7 +73,9 @@ function EventView() {
     repo.forest().then((f) => setForest((f?.books ?? []).filter((b) => b.series && seriesKey(b.series) === k)), () => {});
   }, [repo, ev?.series]);
 
-  const sorted = useMemo(() => (cuts ? [...cuts].sort((a, b) => (sort === 'hot' ? cutScore(b) - cutScore(a) || b.createdAt - a.createdAt : b.createdAt - a.createdAt)) : null), [cuts, sort]);
+  const sorted = useMemo(() => (cuts ? [...cuts].sort(SORTS[sort]) : null), [cuts, sort]);
+  const isNew = (c: Cut) => c.createdAt > seenAt && c.user.id !== profile?.id;
+  const fresh = sorted?.filter(isNew) ?? [];
   if (ev === undefined) return <Splash label="같이 읽기를 여는 중" />;
   if (ev === null) return <div className="pad"><h1 className="h">같이 읽기</h1><p className="muted">이벤트를 찾지 못했어요. 아직 준비 중이거나 주소가 바뀌었을 수 있어요.</p></div>;
 
@@ -107,10 +129,15 @@ function EventView() {
       )}
       <div className="evsort pad small">
         <span role="group" aria-label="정렬">
-          <button className={sort === 'hot' ? 'on' : ''} onClick={() => setSort('hot')}>인기</button> · <button className={sort === 'new' ? 'on' : ''} onClick={() => setSort('new')}>최신</button>
+          {(Object.keys(SORT_NAME) as Sort[]).map((k, i) => <span key={k}>{i > 0 && ' · '}<button className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>{SORT_NAME[k]}</button></span>)}
         </span>
         <span className="muted">{vol}권 컷 {cuts?.length ?? '–'}장</span>
       </div>
+      {fresh.length > 0 && (
+        <button className="evfresh" onClick={() => document.getElementById(`cut-${fresh[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+          지난번 이후 새 컷 {fresh.length}장 ↓
+        </button>
+      )}
       {!sorted ? <p className="pad muted small">컷을 불러오는 중…</p> : sorted.length === 0 ? (
         <div className="pad evempty">
           <p><b>{vol}권의 첫 컷을 올려 주세요</b></p>
@@ -122,12 +149,16 @@ function EventView() {
             const veil = c.spoiler && !shown.has(c.id);
             const top = REACTS.filter((r) => c.reacts[r.k] > 0).sort((a, b) => c.reacts[b.k] - c.reacts[a.k]).slice(0, 2);
             return (
-              <button key={c.id} className={'cut' + (c.hidden ? ' hid' : '')} onClick={() => (veil ? setShown((s) => new Set(s).add(c.id)) : setOpen(c))}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- 회원만 보는 서명 주소 이미지 */}
-                <img src={c.url} alt="" className={veil ? 'veil' : ''} style={{ aspectRatio: `${c.w} / ${c.h}` }} loading="lazy" draggable={false} onContextMenu={(e) => e.preventDefault()} />
-                {veil && <span className="veiltx">결정적 장면 · 눌러서 보기</span>}
+              <button key={c.id} id={`cut-${c.id}`} className={'cut' + (c.hidden ? ' hid' : '')} onClick={() => (veil ? setShown((s) => new Set(s).add(c.id)) : setOpen(c))}>
+                <span className="cimg">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 회원만 보는 서명 주소 이미지 */}
+                  <img src={c.url} alt="" className={veil ? 'veil' : ''} style={{ aspectRatio: `${c.w} / ${c.h}` }} loading="lazy" draggable={false} onContextMenu={(e) => e.preventDefault()} />
+                  <span className="pgbadge">{c.page ? `${c.page}쪽` : '쪽 미상'}</span>
+                  {isNew(c) && <span className="newbadge">N</span>}
+                  {veil && <span className="veiltx">결정적 장면 · 눌러서 보기</span>}
+                </span>
                 <span className="cap">{c.caption}</span>
-                <span className="cmeta">{c.user.roomName}{c.page ? ` · ${c.page}쪽` : ''}{top.map((r) => ` ${r.e}${c.reacts[r.k]}`).join('')}{c.comments ? ` 💬${c.comments}` : ''}{c.hidden ? ' · 숨김' : ''}</span>
+                <span className="cmeta"><span>{c.user.roomName} · {stamp(c.createdAt)}</span><span>{top.map((r) => `${r.e}${c.reacts[r.k]}`).join(' ')}{c.comments ? ` 💬${c.comments}` : ''}{c.hidden ? ' · 숨김' : ''}</span></span>
               </button>
             );
           })}
@@ -220,10 +251,12 @@ function UploadSheet({ ev, vol, onClose, onDone }: { ev: ReadEvent; vol: number;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!im || !crop || !cap.trim()) return;
+    const pg = parseInt(page);
+    if (!(pg >= 1 && pg <= 999)) { say('몇 쪽인지 적어 주세요(쪽 순서로 보여요)'); return; }
     setBusy(true);
     try {
       const out = await cutBlob(im, crop);
-      await er.addCut({ eventId: ev.id, vol: v, page: parseInt(page) || null, caption: cap.trim(), spoiler, blob: out.blob, w: out.w, h: out.h });
+      await er.addCut({ eventId: ev.id, vol: v, page: pg, caption: cap.trim(), spoiler, blob: out.blob, w: out.w, h: out.h });
       onDone(v);
     } catch (x) { say((x as Error).message); setBusy(false); }
   };
@@ -251,7 +284,7 @@ function UploadSheet({ ev, vol, onClose, onDone }: { ev: ReadEvent; vol: number;
         )}
         <div className="row2f">
           <label className="field">권<select value={v} onChange={(e) => setV(Number(e.target.value))}>{Array.from({ length: ev.vols }, (_, i) => <option key={i} value={i + 1}>{i + 1}권</option>)}</select></label>
-          <label className="field">쪽(선택)<input value={page} onChange={(e) => setPage(e.target.value)} inputMode="numeric" placeholder="예: 42" /></label>
+          <label className="field">쪽<input value={page} onChange={(e) => setPage(e.target.value.replace(/\D/g, '').slice(0, 3))} inputMode="numeric" placeholder="예: 42" required /></label>
         </div>
         <label className="field">한 줄 코멘트<textarea value={cap} onChange={(e) => setCap(e.target.value)} maxLength={200} required placeholder="이 장면이 왜 좋았는지 한 줄" /></label>
         <label className="chkrow small"><input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} /> 결정적 장면이라 가리기(눌러야 보여요)</label>
