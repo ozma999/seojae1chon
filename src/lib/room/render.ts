@@ -1,7 +1,7 @@
 'use client';
 // 브라우저 전용: 방 그림을 캔버스에 합성한다(프로토타입 v0.6과 같은 순서).
 import type { ArtLevel, ArtManifest, ItemId, RoomBook, RoomState, ThemeKey, Tod } from './types';
-import { autoTheme, bragList, itemOn, pickLevel, pickedVar, type Placed } from './logic';
+import { autoTheme, bragList, itemOn, pickLevel, pickedVar, themePicks, type Placed } from './logic';
 import { autoTod } from './time';
 import { EBOOK_MARK } from './look';
 import { parseGarden, placeGarden, type PlantsData } from './garden';
@@ -167,10 +167,11 @@ export function createRenderer(la: LoadedArt) {
   async function prepare(st: RoomState) {
     const { li } = pickLevel(art, st.books), L = art.levels[li];
     const theme = st.theme ?? autoTheme(st.books), tod = st.tod ?? autoTod();
+    const pk = themePicks(theme, st.picks);
     const on = (id: ItemId) => itemOn(art, id, st.books.length, st.itemsOff) && !(art.themes[theme]?.open && WALL_ONLY.has(id));
     const paths = [L.bg[theme] ?? L.bg.attic, ...winsOf(L, theme, tod).map((w) => w.src),
-      ...L.items.filter((it) => on(it.id) && (!it.var || it.var === pickedVar(art, it.id, st.picks))).map((it) => it.img),
-      ...gardenOf(li, st).map((g) => g.plant.img)];
+      ...L.items.filter((it) => on(it.id) && (!it.var || it.var === pickedVar(art, it.id, pk))).map((it) => it.img),
+      ...gardenOf(li, st).map((g) => g.plant.img), ...(L.over?.[theme] ? [L.over[theme]!] : [])];
     await la.need(paths);
   }
   const shade = makeShader(art.pal);
@@ -181,8 +182,9 @@ export function createRenderer(la: LoadedArt) {
     const { li, placed, overflow } = pickLevel(art, st.books);
     const L = art.levels[li];
     const theme = st.theme ?? autoTheme(st.books), tod = st.tod ?? autoTod();
+    const pk = themePicks(theme, st.picks);
     const on = (id: ItemId) => itemOn(art, id, n, st.itemsOff) && !(art.themes[theme]?.open && WALL_ONLY.has(id));
-    const vOk = (it: { id: ItemId; var?: string }) => !it.var || it.var === pickedVar(art, it.id, st.picks);
+    const vOk = (it: { id: ItemId; var?: string }) => !it.var || it.var === pickedVar(art, it.id, pk);
     const back = canvas(L.W, L.H), x = ctx2d(back);
     x.drawImage(img(L.bg[theme] ?? L.bg.attic), 0, 0);
     // 책: 배경의 책장 뒷판 색(70,44,32) 픽셀에만 그린다 → 사다리·계단이 책 앞에 남는다
@@ -195,6 +197,8 @@ export function createRenderer(la: LoadedArt) {
     // 창밖 풍경은 책 처리 뒤에
     const winImgs = winsOf(L, theme, tod).map((w) => ({ w, im: img(w.src) }));
     winImgs.forEach(({ w, im }) => x.drawImage(im, w.x, w.y));
+    // 스타일 장식(책장 선반·꼭대기·기둥): 책 위에 얹힌다
+    if (L.over?.[theme]) x.drawImage(img(L.over[theme]!), 0, 0);
     // 자랑 책장
     const hits: Hit[] = placed.map((p) => ({ book: p.book, x: p.x, y: p.y, w: p.w, h: p.h }));
     const bl = bragList(st.books);
@@ -216,7 +220,7 @@ export function createRenderer(la: LoadedArt) {
       if (g.slot.drop) { x.fillStyle = '#6e432a'; x.fillRect(g.slot.x, g.slot.y, 1, g.slot.drop + 1); }   // 길게 내린 행잉 끈
       x.drawImage(img(g.plant.img), g.x, g.y);
     });
-    const lights = L.lights.filter((l) => on(l.id) && (!l.shape || l.shape === pickedVar(art, l.id, st.picks)?.[0]));
+    const lights = L.lights.filter((l) => on(l.id) && (!l.shape || l.shape === pickedVar(art, l.id, pk)?.[0]));
     const floorItems = L.items.filter((it) => on(it.id) && vOk(it) && it.kind === 'floor');
     const floor: FloorPiece[] = floorItems.map((it) => {
       const im = img(it.img), c = canvas(im.width, im.height), cx = ctx2d(c);
@@ -255,7 +259,7 @@ export function createRenderer(la: LoadedArt) {
       const half = (g.plant.foot ?? 20) / 2, right = g.slot.x > L.W / 2;
       poi.push({ kind: 'plant', x: Math.round(g.slot.x + (right ? -half - 14 : half + 14)), y: g.base, face: right ? 'right' : 'left' });
     }
-    const fx = on('pendant') ? L.fx?.pendant?.[pickedVar(art, 'pendant', st.picks) ?? 'a'] ?? null : null;
+    const fx = on('pendant') ? L.fx?.pendant?.[pickedVar(art, 'pendant', pk) ?? 'a'] ?? null : null;
     return { li, level: L, theme, tod, back, floor, lights, blocks, poi, fx, hits, overflow, bragSlots };
   }
 
@@ -314,6 +318,7 @@ export function createRenderer(la: LoadedArt) {
    * 크리스탈은 2.4초마다 구슬 두 개가 반짝인다. t < 0 이면(동작 줄이기) 일렁임·반짝임 없이 빛만.
    */
   function drawFx(ctx: CanvasRenderingContext2D, w: World, s: number, t: number) {
+    if (t >= 0) ambient(ctx, w, s, t);
     if (!w.fx) return;
     const dot = (x: number, y: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x * s, y * s, s, s); };
     if (w.tod !== '낮') {
@@ -346,6 +351,46 @@ export function createRenderer(la: LoadedArt) {
           }
           if (peak) for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) dot(x + dx, y + dy, 'rgba(255,255,255,0.7)');
         }
+      }
+    }
+  }
+  /**
+   * 스타일 분위기 입자(동작 줄이기면 없음): 설원=내리는 눈, 수족관=올라가는 물방울, 숲속=낮엔 떨어지는 잎·저녁엔 반딧불,
+   * 다락방·서고=낮에 햇빛 속 먼지, 우주정거장=반짝이는 별빛. 1초에 8번 그리는 틀에 맞춰 느리게.
+   */
+  function ambient(ctx: CanvasRenderingContext2D, w: World, s: number, t: number) {
+    const L = w.level, W = L.W, H = L.H, k = W / 384;
+    const fr = (i: number, n: number) => { const v = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const dot = (x: number, y: number, c: string, z = 1) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x) * s, Math.round(y) * s, z * s, z * s); };
+    const night = w.tod !== '낮';
+    if (w.theme === 'snow') {
+      for (let i = 0; i < 34 * k; i++) {
+        const sp = 8 + fr(i, 1) * 10, y = (fr(i, 2) * H + t * sp) % H, x = fr(i, 3) * W + Math.sin(t * .8 + i) * 4;
+        dot(x, y, i % 3 ? '#f6f2e8' : '#c4e8f8', i % 5 ? 1 : 2);
+      }
+    } else if (w.theme === 'aqua') {
+      for (let i = 0; i < 16 * k; i++) {
+        const sp = 6 + fr(i, 1) * 8, y = H - ((fr(i, 2) * H + t * sp) % H), x = fr(i, 3) * W + Math.sin(t * 1.3 + i) * 2;
+        dot(x, y, 'rgba(196,232,248,0.85)'); dot(x + 1, y, 'rgba(196,232,248,0.6)'); dot(x, y - 1, 'rgba(255,255,255,0.9)');
+      }
+    } else if (w.theme === 'forest') {
+      if (night) for (let i = 0; i < 14 * k; i++) {
+        const x = fr(i, 1) * W + Math.sin(t * .5 + i) * 10, y = H * .35 + fr(i, 2) * H * .55 + Math.cos(t * .4 + i * 2) * 6;
+        const on = Math.sin(t * 2 + i * 1.7) > -0.2;
+        if (on) { dot(x, y, '#ffec78'); dot(x - 1, y, 'rgba(255,236,120,0.35)'); dot(x + 1, y, 'rgba(255,236,120,0.35)'); dot(x, y - 1, 'rgba(255,236,120,0.35)'); dot(x, y + 1, 'rgba(255,236,120,0.35)'); }
+      } else for (let i = 0; i < 7 * k; i++) {
+        const sp = 5 + fr(i, 1) * 5, y = (fr(i, 2) * H + t * sp) % H, x = fr(i, 3) * W + Math.sin(t * .9 + i) * 8;
+        dot(x, y, i % 2 ? '#5a9e5a' : '#9cc864'); dot(x + (Math.sin(t + i) > 0 ? 1 : -1), y + 1, '#3a6e44');
+      }
+    } else if ((w.theme === 'attic' || w.theme === 'study') && !night) {
+      for (let i = 0; i < 10 * k; i++) {
+        const x = W * .25 + fr(i, 1) * W * .5 + Math.sin(t * .3 + i) * 6, y = H * .2 + fr(i, 2) * H * .5 + Math.cos(t * .25 + i) * 5;
+        if (Math.sin(t * .7 + i * 3) > 0) dot(x, y, 'rgba(255,240,200,0.55)');
+      }
+    } else if (w.theme === 'space') {
+      for (let i = 0; i < 6 * k; i++) {
+        const ph = (t * .6 + fr(i, 1) * 5) % 5;
+        if (ph < .6) { const x = fr(i, 2) * W, y = fr(i, 3) * H * .6; dot(x, y, '#c4e8f8'); if (ph > .2 && ph < .4) { dot(x - 1, y, 'rgba(196,232,248,0.6)'); dot(x + 1, y, 'rgba(196,232,248,0.6)'); dot(x, y - 1, 'rgba(196,232,248,0.6)'); dot(x, y + 1, 'rgba(196,232,248,0.6)'); } }
       }
     }
   }

@@ -14,10 +14,12 @@ THEMES={
  'attic':dict(name='다락방',genre='lit',scene='바다'),   # 기본(지금까지의 방)
  'space':dict(name='우주정거장',genre='sf',scene='우주',
    wall=M.panel,wallk=['grey','grey','greyD','teal'],side=['greyD','greyD','navyD','teal'],
-   floor=M.tile,floork=['greyD','greyD','grey','teal'],ceil='navyD',beam='navy',base='navyD',sh1='greyD',sh2='greyD'),
+   floor=lambda x,y,s:2 if x%8==0 or y%8==0 else (3 if x%8==4 and y%8==4 and (x//8+y//8)%3==0 else (1 if (x+y)%8==0 else 0)),   # 금속 격자 바닥 + 청록 표시등
+   floork=['grey','greyD','O','teal'],ceil='navyD',beam='navy',base='navyD',sh1='greyD',sh2='greyD'),
  'manga':dict(name='만화방',genre='manga',scene='도시',
    wall=M.dots,wallk=['cream','pink','wallS','white'],side=['wallS','pink','wallD','cream'],
-   floor=M.check,floork=['white','wallS','wallD','white'],ceil='red',beam='redD',base='redD',sh1='wallD',sh2='wallS'),
+   floor=lambda x,y,s:2 if y%12==0 or (x+(y//12)%2*12)%24==0 else (1 if (x*3+y)%7==0 else 0),   # 다다미 같은 만화카페 바닥
+   floork=['cream','wallS','yellowD','cream'],ceil='red',beam='redD',base='redD',sh1='wallD',sh2='wallS'),
  # 뚫린 방: 벽 대신 바깥 풍경(backdrops.py), 지붕과 기둥만 남는다. 벽 색(wallk)은 바뀔 자리 표시일 뿐
  'aqua':dict(name='수족관',genre='sf',scene='바닷속',open=True,
    wall=lambda x,y,s:0,wallk=['sea']*4,side=['seaD']*4,
@@ -33,7 +35,8 @@ THEMES={
    floor=M.vplank,floork=['floorL','woodL','woodL','cream'],ceil='yellowD',beam='woodD',base='woodL',sh1='floorL',sh2='cream',post=('woodL','wood')),
  'study':dict(name='서고',genre='hum',scene='숲',
    wall=lambda x,y,s:1 if x%8==0 else 0,wallk=['greenD','green','greenD','green'],side=['greenD','green','greenD','green'],
-   floor=M.hplank,floork=['wood','woodD','woodD','woodL'],ceil='woodD',beam='O',base='woodD',sh1='navyD',sh2='greenD'),
+   floor=lambda x,y,s:2 if (x+y)%12==0 or (x-y)%12==0 else (3 if x%12==6 and y%12==0 else 0),   # 붉은 무늬 카펫(고전 도서관)
+   floork=['redD','red','yellowD','yellow'],ceil='woodD',beam='O',base='woodD',sh1='navyD',sh2='greenD'),
 }
 TODS=['새벽','낮','노을','밤']
 PAL=list(K.values())
@@ -324,6 +327,7 @@ SHELF_TINT={   # 나무색 → 스타일 색(배경 그림의 책장·창틀·�
  'manga':{'woodL':'white','wood':'cream','woodD':'wallD'},         # 흰 책장
  'study':{'woodL':'wood','wood':'woodD','woodD':'O'},              # 짙은 마호가니
  'aqua':{'woodL':'white','wood':'teal','woodD':'navy'},            # 물빛 선반
+ 'forest':{'woodL':'wood','wood':'woodD','woodD':'O'},             # 짙은 통나무
  'island':{'woodL':'floorL','wood':'woodL','woodD':'wood'},        # 밝은 대나무
 }
 def theme_deco(s,tk):
@@ -340,6 +344,7 @@ def theme_deco(s,tk):
                 c=px[x,y]
                 if c in src: px[x,y]=src[c]
     if tk in OPEN: open_room(s,tk,ceilline,floorline)
+    indoor_deco(s,tk,ceilline,floorline,wallcols)
     # 1) 벽 아래 판넬(다락방·서고): 벽색 픽셀만 칠해서 책장·창은 건드리지 않는다
     if tk in('attic','study'):
         ph=max(18,(FY-s.by0)//6)
@@ -367,6 +372,160 @@ def theme_deco(s,tk):
         by=s.by0+3
         s.R(0,by,W,by+t,'wood');s.R(0,by,W,by+1,'woodL');s.R(0,by+t,W,by+t+1,'O');s.R(0,by-1,W,by,'O')
         for x in range(sw//2,W-sw//2,max(40,W//8)): s.R(x,by+1,x+2,by+t-1,'woodD')   # 들보 못 자리
+def indoor_deco(s,tk,ceilline,floorline,wallcols):
+    """실내 스타일의 천장·벽 장식(책장에 가리지 않는 벽 픽셀에만): 우주=배관·조명판·둥근 창, 만화=만국기·포스터, 서고=금색 몰딩"""
+    W,H,FY=s.W,s.H,s.FY;px=s.im.load();r=random.Random(len(tk)+W)
+    isw=lambda x,y: 0<=x<W and 0<=y<H and px[x,y] in wallcols
+    def onwall(x,y,c):
+        if isw(x,y): s.P(x,y,c)
+    k=max(1,W//384)
+    if tk=='space':
+        for x in range(W):             # 천장 앞 가장자리를 따라 굵은 배관 두 줄 + 이음매
+            cy=ceilline(x)
+            for j,c in ((-6,'O'),(-5,'grey'),(-4,'white'),(-3,'grey'),(-2,'greyD'),(-1,'O')):
+                if 0<=cy+j*k//1<H and cy+j>=0: s.P(x,cy+j,c)
+            if x%40<3:
+                for j in range(-7,0): s.P(x,cy+j,'greyD' if x%40 else 'O')
+        for x in range(s.bx0+20,s.bx1-20,48):   # 천장 조명판(밝은 사각)
+            s.R(x,max(2,s.by0//3),x+18,max(2,s.by0//3)+2,'skyL');s.R(x,max(2,s.by0//3)+2,x+18,max(2,s.by0//3)+3,'teal')
+        for cx in range(s.bx0+30,s.bx1-20,70):  # 둥근 창(벽이 보이는 곳에만): 별이 뜬 검푸른 하늘
+            cy=s.by0+(FY-s.by0)//4;rr=5*k+3
+            for y in range(cy-rr-2,cy+rr+3):
+                for x in range(cx-rr-2,cx+rr+3):
+                    d=((x-cx)**2+(y-cy)**2)**.5
+                    if d<=rr: onwall(x,y,'navyD' if (x*7+y*13)%23 else 'white')
+                    elif d<=rr+2: onwall(x,y,'O' if d>rr+1 else 'grey')
+    elif tk=='manga':
+        cols=['red','yellow','sky','green','pink','orange']
+        for x0 in range(4,W-4,9):          # 천장 가장자리 만국기(삼각 깃발)
+            y0=ceilline(x0)+1+int(3*abs(((x0//60)%2)-((x0%60)/60)))
+            c=cols[(x0//9)%len(cols)]
+            for j in range(6):
+                for i in range(j//2,7-j//2): s.P(x0+i,y0+j,c)
+            s.P(x0+3,y0+6,'O')
+            s.R(x0,y0-1,x0+9,y0,'O')
+        for i in range(int(W/90)+2):      # 벽 포스터(만화 표지 같은 큰 칸)
+            x0=r.randint(s.bx0+4,s.bx1-30);y0=r.randint(s.by0+6,max(s.by0+7,FY-50));w=16*k+4;h=22*k+6
+            c=r.choice(cols)
+            for y in range(y0,y0+h):
+                for x in range(x0,x0+w):
+                    edge=x in(x0,x0+w-1) or y in(y0,y0+h-1)
+                    onwall(x,y,'O' if edge else ('white' if y>y0+h*.62 else c))
+            for x in range(x0+3,x0+w-3): onwall(x,y0+int(h*.75),'O')
+            onwall(x0+w//2,y0+h//3,'white');onwall(x0+w//2+1,y0+h//3,'white')
+    elif tk=='study':
+        for x in range(W):                  # 천장 아래 금색 몰딩
+            cy=ceilline(x)
+            for j,c in ((0,'yellowD'),(1,'yellow'),(2,'yellowD'),(3,'O')):
+                if isw(x,cy+j) or px[x,cy+j]==K['O'] and j==3: s.P(x,cy+j,c)
+def shelf_parts(s,tk):
+    """배경에서 책장 부분을 색으로 찾는다(앞 책장·옆벽 책장 모두): 선반 윗면 픽셀, 책장 꼭대기, 기둥 픽셀"""
+    W,H=s.W,s.H;px=s.im.load();deep=K['deep']
+    m=SHELF_TINT.get(tk,{});SC={K[m.get(c,c)] for c in ('woodL','wood','woodD')}
+    SO=SC|{K['O']}
+    boards=[];crowns=[];posts=[]
+    for x in range(1,W-1):
+        y=1
+        while y<H-1:
+            c=px[x,y]
+            if c in SC and px[x,y-1]==deep: boards.append((x,y))
+            if c in SO and (px[x+1,y]==deep or px[x-1,y]==deep): posts.append((x,y,1 if px[x+1,y]==deep else -1))
+            y+=1
+        # 꼭대기: 위에서 내려오며 처음 만나는 책장 색 덩어리 바로 아래 10px 안에 책 칸(deep)이 있으면
+        for y in range(1,H-12):
+            if px[x,y] in SO and px[x,y-1] not in SO and any(px[x,y+j]==deep for j in range(2,10)):
+                crowns.append((x,y));break
+    return boards,crowns,posts
+def shelf_overlay(s,tk):
+    """책 위에 얹히는 스타일 장식(책장 선반·꼭대기·기둥). 책을 가리지 않게 선반 앞면과 칸 위 빈자리 위주."""
+    if tk=='attic': return None
+    boards,crowns,posts=shelf_parts(s,tk)
+    W,H=s.W,s.H;im=Image.new('RGBA',(W,H),(0,0,0,0));d=im.load();bset=set(boards)
+    def P(x,y,c):
+        if 0<=x<W and 0<=y<H: d[x,y]=K[c]+(255,)
+    hs=lambda x,y,n=0:((x*73856093)^(y*19349663)^(n*83492791))&0xffff
+    cols=['pink','yellow','sky','green','orange','purple']
+    if tk=='space':
+        for x,y in boards: P(x,y+1,'skyL' if x%9==0 else 'teal')
+        for x,y in crowns: P(x,y+1,'teal')
+        for x,y,sd in posts:
+            if y%14==0: P(x,y,'red' if (x//7+y)%3==0 else 'teal')
+    elif tk=='manga':
+        pastel=['pink','sky','yellow','green']
+        for x,y in boards:                 # 선반 앞면을 줄마다 다른 색으로(만화카페 책장)
+            c=pastel[(y//7)%4];P(x,y,'white');P(x,y+1,c);P(x,y+2,c)
+            if x%16 in(5,6,7) and (x//16+y)%2==0: P(x,y+1,'O');P(x,y+2,'white')   # 장르 표지 꼬리표
+        for x,y in crowns:                 # 꼭대기에 늘어진 만국기
+            j=x%8
+            if j<6:
+                for t in range(int(3-abs(j-2.5))):
+                    P(x,y+4+int(t),cols[(x//8)%len(cols)])
+            P(x,y+4,'O')
+    elif tk=='study':
+        for x,y in boards:
+            if x%24<6:
+                P(x,y,'yellowD');P(x,y+1,'yellow' if x%24 not in(0,5) else 'yellowD');P(x,y+2,'yellowD')
+        for x,y in crowns: P(x,y+1,'yellowD')
+    elif tk=='aqua':
+        for x,y in boards:
+            if x%3==0: P(x,y,'skyL')
+        for x,y,sd in posts:
+            if (y+x*5)%11==0: P(x,y,'skyL');P(x+sd,y,'skyL');P(x,y-1,'white')
+        r=random.Random(3)
+        for x,y in boards:                 # 선반에서 자라는 바닷말 몇 가닥
+            if r.random()<.05:
+                for j in range(1,4+r.randint(0,4)): P(x+int(1.2*__import__('math').sin(j)),y-j,'green' if j%2 else 'greenD')
+        for x,y in crowns:
+            if hs(x//28,0)%2==0 and x%28 in(3,4,6,9):   # 꼭대기 위로 자란 산호
+                c=['pink','orange','purple'][(x//28)%3]
+                for t in range(1,4+x%3): P(x,y-t,c)
+                P(x-1,y-3,c);P(x+1,y-2,c)
+    elif tk=='forest':
+        for x,y in crowns:
+            P(x,y,'green');P(x,y+1,'greenD')
+            if hs(x,y)%3==0: P(x,y-1,'green')
+            if hs(x,y)%9==0: P(x,y-2,'leafL' if False else 'green')
+        # 기둥을 타고 내려오는 덩굴
+        top={}
+        for x,y in crowns: top[x]=y
+        r=random.Random(7)
+        vx=sorted({x for x,y,sd in posts})
+        for x in vx:
+            if r.random()<.35 and x in top:
+                n=r.randint(18,60)
+                for j in range(n):
+                    xx=x+int(1.4*__import__('math').sin(j*.45));yy=top[x]+2+j
+                    P(xx,yy,'greenD')
+                    if j%4==1: P(xx-1,yy,'green');P(xx-2,yy+1,'green')
+                    if j%4==3: P(xx+1,yy,'green');P(xx+2,yy+1,'greenD')
+        for x,y in boards:
+            if hs(x,y)%4==0: P(x,y,'green')
+            if x%37==0 and hs(x,y)%2:
+                for j in range(1,5): P(x,y+3+j,'greenD' if j%2 else 'green')
+    elif tk=='snow':
+        for x,y in boards:
+            P(x,y,'white');P(x,y+1,'skyL')
+            if hs(x,y)%3: P(x,y-1,'white')
+            if x%6==0 and hs(x,y,1)%3:
+                for j in range(1,2+hs(x,y,2)%3): P(x,y+3+j,'skyL' if j>1 else 'white')
+        for x,y in crowns:
+            h=2+((hs(x//6,y)%3) if x%6 else 0)
+            for j in range(h): P(x,y-1-j,'white' if j else 'skyL')
+            P(x,y,'white')
+            if x%5==0:
+                for j in range(1,3+hs(x,y)%3): P(x,y+4+j,'skyL' if j>1 else 'white')
+    elif tk=='island':
+        for x,y,sd in posts:
+            if (y//8)%4==0: P(x,y,'floorL' if (x+y)%3 else 'yellowD')
+        import math
+        for x,y in crowns:                 # 꼭대기에 늘어진 꽃 목걸이(레이)
+            t=(x%44)/44;yy=y+3+int(6*math.sin(math.pi*t))
+            c=['pink','orange','yellow','white'][(x//2)%4] if (x//2)%3 else 'green'
+            P(x,yy,c);P(x,yy+1,c)
+        for x,y in boards:
+            if x%3==0: P(x,y+1,'floorL')
+    elif tk=='space': pass
+    return im
 def open_room(s,tk,ceilline,floorline):
     """벽이었던 자리(그 뒤로 아무것도 그려지지 않은 픽셀)를 바깥 풍경으로 바꾸고, 지붕 끝·기둥을 단다."""
     import backdrops
@@ -476,9 +635,10 @@ def glass_mask(s):
 def window_imgs(s,mask,scene,tod):
     """각 창 영역에 맞는 크기로 풍경을 그리고 유리 자리만 남긴 RGBA 조각들."""
     out=[]
+    big=max(s.glass,key=lambda g:(g[2]-g[0])*(g[3]-g[1])) if s.glass else None   # 해·달·행성은 가장 큰 창에만(한 화면에 달이 둘 이상 뜨지 않게)
     for (x0,y0,x1,y1) in s.glass:
         w,h=x1-x0,y1-y0;lift=s.lift.get((x0,y0,x1,y1),0)
-        im=windows.render(scene,tod,w,h-lift,PAL,SKYPAL)
+        im=windows.render(scene,tod,w,h-lift,PAL,SKYPAL,celestial=(x0,y0,x1,y1)==big)
         if lift:   # 가려지는 아래쪽은 지면 띠 맨 아래 줄을 늘려 채운다
             full=Image.new('RGB',(w,h));full.paste(im,(0,0))
             for y in range(h-lift,h): full.paste(im.crop((0,h-lift-1,w,h-lift)),(0,y))
@@ -566,6 +726,8 @@ def export(outdir='.'):
                 for k,(xy,w) in enumerate(window_imgs(s,mask,THEMES[tk]['scene'],tod)):
                     lv['win'][k]['img'].setdefault(tk,{})[tod]=durl(w)
             if tk in OPEN: lv.setdefault('sky',{})[tk]=sky_imgs(s,bg)
+            ov=shelf_overlay(s,tk)
+            if ov is not None and ov.getbbox(): lv.setdefault('over',{})[tk]=durl(ov)
             previews[(li,tk)]=(bg.copy(),day,foot)
             if tk=='attic': bg.save(os.path.join(outdir,f'empty_lv{li+1}.png'))
         lv['img']=lv['bg']['attic']   # 이전 버전 호환

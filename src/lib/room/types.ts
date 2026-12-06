@@ -24,6 +24,8 @@ export interface ArtLevel {
   win: { x: number; y: number; img: Record<ThemeKey, Record<Tod, string>> }[];
   /** 뚫린 방의 바깥 풍경(방 크기, 바깥만 불투명) — 낮 말고 새벽·노을·밤 그림 */
   sky?: Partial<Record<ThemeKey, Partial<Record<Tod, string>>>>;
+  /** 스타일 장식 한 장(방 크기, 책 위에 얹힘) */
+  over?: Partial<Record<ThemeKey, string>>;
   items: { id: ItemId; x: number; y: number; kind: 'wall' | 'floor'; base: number; img: string; var?: string }[];
   /** [x0, x1, 바닥 y, 최대 높이] */
   slots: [number, number, number, number][];

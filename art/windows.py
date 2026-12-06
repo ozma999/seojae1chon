@@ -8,7 +8,7 @@ TIMES={'새벽':dict(top=(70,78,150),bot=(236,168,150),tint=(.82,.78,.92),add=(3
  '밤':dict(top=(12,18,44),bot=(36,46,96),tint=(.32,.38,.58),add=(0,0,10),sun=(240,240,210),night=True)}
 def T(c,t):
     return tuple(max(0,min(255,int(c[i]*t['tint'][i]+t['add'][i]))) for i in range(3))
-def render(scene,tn,w=WW,h=WH,pal=None,skypal=None):
+def render(scene,tn,w=WW,h=WH,pal=None,skypal=None,celestial=True):
     """w×h 크기로 창밖 풍경을 그린다. 지면 띠(높이 32)는 아래에 붙이고, 남는 위쪽은 하늘로 늘린다.
     고정 위치 소품은 가로 가운데 정렬(ox), 가로 전체에 걸친 지형은 폭 w만큼 반복한다."""
     t=TIMES[tn];r=random.Random(sum(map(ord,scene)))
@@ -41,7 +41,7 @@ def render(scene,tn,w=WW,h=WH,pal=None,skypal=None):
         for _ in range(n): sky.putpixel((r.randrange(w),r.randrange(max(1,dy+WH//2))),(250,250,230))
     sx={'새벽':6,'낮':28,'노을':32,'밤':10}[tn];sy={'새벽':16,'낮':6,'노을':15,'밤':6}[tn]
     def sun(x,y,rad=3):
-        if scene=='바닷속': return
+        if scene=='바닷속' or not celestial: return   # 해·달은 방에서 가장 큰 창 하나에만
         x+=ox;y+=dy
         sd.ellipse([x-rad,y-rad,x+rad,y+rad],fill=t['sun'])
         if night:
@@ -99,6 +99,7 @@ def render(scene,tn,w=WW,h=WH,pal=None,skypal=None):
     elif scene=='사막':
         sun(sx,sy,4);hills(22,2,.15,(226,180,110));hills(26,2,.25,(206,150,90),1.5)
         d.rectangle([30+ox,16,31+ox,24],fill=G((70,130,70)));d.rectangle([28+ox,18,29+ox,20],fill=G((70,130,70)));d.rectangle([32+ox,17,33+ox,19],fill=G((70,130,70)))
+    elif scene=='우주' and not celestial: pass
     elif scene=='우주':
         d.ellipse(O([(20,12),(36,28)]),fill=(200,120,80) if tn!='밤' else (120,140,200));d.line(O([(16,22),(40,16)]),fill=(230,210,180))
         d.ellipse(O([(4,4),(8,8)]),fill=(230,230,240))

@@ -80,6 +80,12 @@ export const itemUnlocked = (art: ArtManifest, id: ItemId, n: number) =>
   n >= (art.itemdefs.find((d) => d.id === id)?.th ?? Infinity);
 export const itemOn = (art: ArtManifest, id: ItemId, n: number, off: ItemId[]) =>
   itemUnlocked(art, id, n) && !off.includes(id);
+/** 스타일마다 어울리는 기본 러그(사용자가 직접 고르면 그게 우선) */
+const THEME_PICKS: Partial<Record<ThemeKey, Record<string, string>>> = {
+  space: { rug: 'b4' }, manga: { rug: 'c1' }, study: { rug: 'b2' }, aqua: { rug: 'a4' }, forest: { rug: 'c2' }, snow: { rug: 'b1' }, island: { rug: 'c3' },
+};
+export const themePicks = (theme: ThemeKey | null | undefined, picks?: Record<string, string | number>) =>
+  ({ ...(theme ? THEME_PICKS[theme] : undefined), ...(picks ?? {}) });
 /** 고른 선택지 키(없거나 잘못되면 기본값) */
 export function pickedVar(art: ArtManifest, id: ItemId, picks?: Record<string, string | number>) {
   const vs = art.itemdefs.find((d) => d.id === id)?.vars;

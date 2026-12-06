@@ -18,6 +18,8 @@ for li, L in enumerate(d['levels']):
     for wi, w in enumerate(L['win']):
         w['img'] = {tk: {td: save(u, f'lv{li+1}-win{wi}-{tk}-{["dawn","day","dusk","night"][d["tods"].index(td)]}') for td, u in v.items()}
                     for tk, v in w['img'].items()}
+    for tk, u in L.get('over', {}).items():
+        L['over'][tk] = save(u, f'lv{li+1}-over-{tk}')
     for tk, v in L.get('sky', {}).items():
         L['sky'][tk] = {td: save(u, f'lv{li+1}-sky-{tk}-{["dawn","day","dusk","night"][d["tods"].index(td)]}') for td, u in v.items()}
     for ii, it in enumerate(L['items']):

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '@/components/LibraryProvider';
 import { getRenderer, type Renderer } from '@/components/RoomCanvas';
 import { Garden } from '@/components/Garden';
-import { HAIR_TH, OUTFIT_TH, THEME_KEYS, pickedTheme, pickedVar } from '@/lib/room/logic';
+import { HAIR_TH, OUTFIT_TH, THEME_KEYS, pickedTheme, pickedVar, themePicks } from '@/lib/room/logic';
 import type { ItemId } from '@/lib/room/types';
 import { Splash } from '@/components/Splash';
 
@@ -76,7 +76,7 @@ export default function DecoratePage() {
 /** 모양 3가지(그림) + 색 칩. 큰 서재(Lv.3) 그림을 미리보기로 쓴다 */
 function VarPicker({ r, id, picks, onPick }: { r: Renderer; id: ItemId; picks?: Record<string, string | number>; onPick: (key: string) => void }) {
   const vars = r.art.itemdefs.find((d) => d.id === id)!.vars!;
-  const cur = pickedVar(r.art, id, picks)!, shape = cur[0], color = cur.slice(1);
+  const cur = pickedVar(r.art, id, themePicks(pickedTheme(picks), picks))!, shape = cur[0], color = cur.slice(1);
   const shapes = [...new Set(vars.map((v) => v.key[0]))];
   const colors = [...new Set(vars.map((v) => v.key.slice(1)))].filter(Boolean);
   const L = r.art.levels[2];

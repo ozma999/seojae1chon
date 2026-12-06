@@ -13,7 +13,7 @@ SHAPES = {
     'pendant': [('a', '촛대 샹들리에'), ('b', '크리스탈 샹들리에'), ('c', '링 샹들리에')],
 }
 COLORS = {
-    'rug':   [('파랑', 'blue', 'navy'), ('빨강', 'red', 'redD'), ('초록', 'green', 'greenD')],
+    'rug':   [('파랑', 'blue', 'navy'), ('빨강', 'red', 'redD'), ('초록', 'green', 'greenD'), ('노랑', 'yellow', 'yellowD'), ('청록', 'teal', 'greenD')],
     'chair': [('청록', 'teal', 'green', 'greenD'), ('빨강', 'red', 'pink', 'redD'), ('노랑', 'yellow', 'cream', 'yellowD')],
     'lamp':  [('크림', 'cream', 'wallD'), ('빨강', 'red', 'redD'), ('초록', 'green', 'greenD')],
 }
