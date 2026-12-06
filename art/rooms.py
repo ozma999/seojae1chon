@@ -632,19 +632,31 @@ def item_layers(s,items):
 def glass_mask(s):
     a=[255 if p==SENT else 0 for p in s.im.get_flattened_data()]
     m=Image.new('L',s.im.size);m.putdata(a);return m
+def window_groups(glass):
+    """위아래로 겹쳐 놓인 창(가로가 절반 넘게 겹침)은 한 무리 — 풍경 한 장을 나눠 보여 준다"""
+    groups=[]
+    for g in glass:
+        for G in groups:
+            if any(min(g[2],h[2])-max(g[0],h[0])>.5*min(g[2]-g[0],h[2]-h[0]) for h in G): G.append(g);break
+        else: groups.append([g])
+    return groups
 def window_imgs(s,mask,scene,tod):
-    """각 창 영역에 맞는 크기로 풍경을 그리고 유리 자리만 남긴 RGBA 조각들."""
-    out=[]
-    big=max(s.glass,key=lambda g:(g[2]-g[0])*(g[3]-g[1])) if s.glass else None   # 해·달·행성은 가장 큰 창에만(한 화면에 달이 둘 이상 뜨지 않게)
-    for (x0,y0,x1,y1) in s.glass:
-        w,h=x1-x0,y1-y0;lift=s.lift.get((x0,y0,x1,y1),0)
-        im=windows.render(scene,tod,w,h-lift,PAL,SKYPAL,celestial=(x0,y0,x1,y1)==big)
+    """창 영역마다 풍경 조각(유리 자리만 남긴 RGBA). 위아래 두 창은 하나로 이어진 풍경을 위·아래로 잘라 쓴다
+    (위 창 = 하늘, 아래 창 = 지평선과 땅). 해·달·행성은 가장 큰 창이 든 무리에만."""
+    big=max(s.glass,key=lambda g:(g[2]-g[0])*(g[3]-g[1])) if s.glass else None
+    piece={}
+    for G in window_groups(s.glass):
+        ux0,uy0=min(g[0] for g in G),min(g[1] for g in G);ux1,uy1=max(g[2] for g in G),max(g[3] for g in G)
+        w,h=ux1-ux0,uy1-uy0;low=max(G,key=lambda g:g[3]);lift=s.lift.get(low,0) if len(G)==1 else 0
+        im=windows.render(scene,tod,w,h-lift,PAL,SKYPAL,celestial=big in G)
         if lift:   # 가려지는 아래쪽은 지면 띠 맨 아래 줄을 늘려 채운다
             full=Image.new('RGB',(w,h));full.paste(im,(0,0))
             for y in range(h-lift,h): full.paste(im.crop((0,h-lift-1,w,h-lift)),(0,y))
             im=full
-        im=im.convert('RGBA')
-        im.putalpha(mask.crop((x0,y0,x1,y1)));out.append(((x0,y0),im))
+        for g in G: piece[g]=im.crop((g[0]-ux0,g[1]-uy0,g[2]-ux0,g[3]-uy0))
+    out=[]
+    for g in s.glass:
+        im=piece[g].convert('RGBA');im.putalpha(mask.crop(g));out.append(((g[0],g[1]),im))
     return out
 def walk_data(s,lays):
     """캐릭터가 걸을 수 있는 바닥(다각형)과 들를 곳(관심 지점). 좌표는 발 위치."""
