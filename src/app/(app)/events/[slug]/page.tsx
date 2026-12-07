@@ -133,7 +133,7 @@ function EventView() {
         <span role="group" aria-label="정렬">
           {(Object.keys(SORT_NAME) as Sort[]).map((k, i) => <span key={k}>{i > 0 && ' · '}<button className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>{SORT_NAME[k]}</button></span>)}
         </span>
-        <span className="muted">{vol}권 컷 {cuts?.length ?? '–'}장{(sorted?.length ?? 0) > 4 && <> · <button className="evjump" onClick={() => toEdge('end')}>맨 아래로 ↓</button></>}</span>
+        <span className="muted">{vol}권 컷 {cuts?.length ?? '–'}장</span>
       </div>
       {fresh.length > 0 && (
         <button className="evfresh" onClick={() => document.getElementById(`cut-${fresh[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
@@ -147,6 +147,7 @@ function EventView() {
         </div>
       ) : (
         <div className="cutgrid pad">
+          {sorted.length > 4 && <button className="evjump evend" onClick={() => toEdge('end')}>맨 아래로 ↓</button>}
           {sorted.map((c) => {
             const veil = c.spoiler && !shown.has(c.id);
             const top = REACTS.filter((r) => c.reacts[r.k] > 0).sort((a, b) => c.reacts[b.k] - c.reacts[a.k]).slice(0, 2);

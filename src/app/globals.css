@@ -520,6 +520,7 @@ a.btn.primary { color: var(--pri-ink); }
 .evempty p { margin: 0 0 4px; }
 .evnote { margin-top: 14px; }
 .evjump { border: 0; background: none; padding: 0; color: var(--pri); font: inherit; font-weight: 700; cursor: pointer; }
+.evend { justify-self: start; margin: -4px 0 -2px; padding: 2px 0; font-size: 13px; }   /* 왼쪽: 오른쪽 아래 올리기 버튼에 안 가리게 */
 .evtop { justify-self: center; margin-top: 4px; padding: 6px 12px; color: var(--muted); font-size: 12px; font-weight: 400; opacity: .8; }
 /* 긴 목록 스크롤 막대(탭바·올리기 버튼 위까지). 넓은 터치 영역 안에 가는 홈과 큰 손잡이 */
 .fscroll { position: fixed; z-index: 7; top: 64px; bottom: 150px; right: max(0px, calc(50% - 260px)); width: 28px; touch-action: none; cursor: pointer; }
