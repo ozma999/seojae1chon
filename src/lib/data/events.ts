@@ -16,10 +16,10 @@ export interface ReadEvent {
 }
 export interface Cut {
   id: string; eventId: string; vol: number; page: number | null; url: string; path: string; w: number; h: number; caption: string;
-  spoiler: boolean; hidden: boolean; createdAt: number; user: Who;
+  spoiler: boolean; hidden: boolean; createdAt: number; user: Who; edited?: boolean;
   reacts: Record<ReactKind, number>; mine: ReactKind | null; comments: number;
 }
-export interface CutComment { id: string; postId: string; parentId: string | null; user: Who; body: string; deleted: boolean; createdAt: number }
+export interface CutComment { id: string; postId: string; parentId: string | null; user: Who; body: string; deleted: boolean; createdAt: number; edited?: boolean }
 /** 수상: cuts = 명장면 수집가(컷을 가장 많이 올림) · likes = 공감 부자(공감을 가장 많이 받음) · talks = 이야기꾼(댓글을 가장 많이 씀). 부문마다 3등까지 */
 export type AwardKind = 'cuts' | 'likes' | 'talks';
 export const AWARDS: { k: AwardKind; name: string; unit: string; icon: string }[] = [
@@ -27,6 +27,7 @@ export const AWARDS: { k: AwardKind; name: string; unit: string; icon: string }[
 ];
 export interface Award { kind: AwardKind; user: Who; n: number }
 export interface NewCut { eventId: string; vol: number; page: number | null; caption: string; spoiler: boolean; blob: Blob; w: number; h: number }
+export interface CutEdit { vol: number; page: number | null; caption: string; spoiler: boolean }
 export interface EventsRepo {
   me(): Promise<string>;
   isAdmin(): Promise<boolean>;
@@ -38,9 +39,11 @@ export interface EventsRepo {
   cuts(eventId: string, vol: number): Promise<Cut[]>;
   addCut(c: NewCut): Promise<void>;
   deleteCut(c: Cut): Promise<void>;
+  editCut(id: string, e: CutEdit): Promise<void>;
   comments(postId: string): Promise<CutComment[]>;
   addComment(postId: string, body: string, parentId: string | null): Promise<void>;
   deleteComment(id: string): Promise<void>;
+  editComment(id: string, body: string): Promise<void>;
   react(postId: string, kind: ReactKind | null): Promise<void>;
   report(postId: string, reason?: string): Promise<void>;
   hide(postId: string, hidden: boolean): Promise<void>;
@@ -87,6 +90,11 @@ export function liveEvents(): EventsRepo {
     const { data } = await sb.storage.from('event-cuts').createSignedUrls(paths, 3600);
     return new Map((data ?? []).map((d: { path: string | null; signedUrl: string }) => [d.path ?? '', d.signedUrl]));
   };
+  // edited_at(고치기 마이그레이션) 전이면 그 칸 없이 다시 읽는다
+  const withEdited = async (q: (cols: string) => PromiseLike<{ data: unknown; error: { message: string } | null }>, cols: string) => {
+    const r = await q(cols + ',edited_at');
+    return ok(r.error && /edited_at/.test(r.error.message) ? await q(cols) : r);
+  };
   return {
     me: uid,
     async isAdmin() { const me = await uid(); const r = ok(await sb.from('event_admins').select('user_id').eq('user_id', me)) as R[]; return r.length > 0; },
@@ -119,9 +127,9 @@ export function liveEvents(): EventsRepo {
     },
     async cuts(eventId, vol) {
       const me = await uid();
-      const rows = ok(await sb.from('event_posts')
-        .select('id,event_id,vol,page,image_path,w,h,caption,spoiler,hidden,created_at,user:profiles!event_posts_user_id_fkey(id,room_name,hair,outfit),event_reacts(kind,user_id),event_comments(count)')
-        .eq('event_id', eventId).eq('vol', vol).order('created_at', { ascending: false }).limit(200)) as R[];
+      const rows = await withEdited((cols) => sb.from('event_posts').select(cols)
+        .eq('event_id', eventId).eq('vol', vol).order('created_at', { ascending: false }).limit(200),
+        'id,event_id,vol,page,image_path,w,h,caption,spoiler,hidden,created_at,user:profiles!event_posts_user_id_fkey(id,room_name,hair,outfit),event_reacts(kind,user_id),event_comments(count)') as R[];
       const urls = await sign(rows.map((r) => r.image_path as string));
       return rows.map((r): Cut => {
         const reacts = emptyReacts(), rs = r.event_reacts as { kind: ReactKind; user_id: string }[];
@@ -130,7 +138,7 @@ export function liveEvents(): EventsRepo {
         return {
           id: r.id as string, eventId: r.event_id as string, vol: r.vol as number, page: (r.page as number) ?? null, path: r.image_path as string,
           url: String(urls.get(r.image_path as string) ?? ''), w: r.w as number, h: r.h as number, caption: r.caption as string, spoiler: !!r.spoiler, hidden: !!r.hidden,
-          createdAt: Date.parse(r.created_at as string), user: who(r.user as R), reacts, mine: my,
+          createdAt: Date.parse(r.created_at as string), user: who(r.user as R), reacts, mine: my, edited: !!r.edited_at,
           comments: ((r.event_comments as { count: number }[])?.[0]?.count) ?? 0,
         };
       });
@@ -144,13 +152,15 @@ export function liveEvents(): EventsRepo {
     },
     async deleteCut(c) { ok(await sb.from('event_posts').delete().eq('id', c.id)); await sb.storage.from('event-cuts').remove([c.path]); },
     async comments(postId) {
-      const rows = ok(await sb.from('event_comments').select('id,post_id,parent_id,body,deleted,created_at,user:profiles!event_comments_user_id_fkey(id,room_name,hair,outfit)')
-        .eq('post_id', postId).order('created_at').limit(500)) as R[];
+      const rows = await withEdited((cols) => sb.from('event_comments').select(cols).eq('post_id', postId).order('created_at').limit(500),
+        'id,post_id,parent_id,body,deleted,created_at,user:profiles!event_comments_user_id_fkey(id,room_name,hair,outfit)') as R[];
       return rows.map((r) => ({ id: r.id as string, postId: r.post_id as string, parentId: (r.parent_id as string) ?? null, user: who(r.user as R),
-        body: r.body as string, deleted: !!r.deleted, createdAt: Date.parse(r.created_at as string) }));
+        body: r.body as string, deleted: !!r.deleted, createdAt: Date.parse(r.created_at as string), edited: !!r.edited_at }));
     },
     async addComment(postId, body, parentId) { ok(await sb.from('event_comments').insert({ post_id: postId, body, parent_id: parentId })); },
     async deleteComment(id) { ok(await sb.from('event_comments').update({ deleted: true }).eq('id', id)); },
+    async editCut(id, e) { ok(await sb.from('event_posts').update({ vol: e.vol, page: e.page, caption: e.caption, spoiler: e.spoiler }).eq('id', id)); },
+    async editComment(id, body) { ok(await sb.from('event_comments').update({ body }).eq('id', id)); },
     async react(postId, kind) {
       const me = await uid();
       if (kind) {   // 위와 같은 이유로 upsert 대신: 넣어 보고, 이미 있으면 종류만 바꾼다
@@ -249,6 +259,8 @@ export function demoEvents(): EventsRepo {
       });
     },
     async deleteComment(id) { save((s) => { const c = s.comments.find((x) => x.id === id); if (c) c.deleted = true; }); },
+    async editCut(id, e) { save((s) => { const p = s.posts.find((x) => x.id === id); if (p) Object.assign(p, e, { edited: true }); }); },
+    async editComment(id, body) { save((s) => { const c = s.comments.find((x) => x.id === id); if (c && !c.deleted) Object.assign(c, { body, edited: true }); }); },
     async react(postId, kind) { save((s) => { s.reacts = s.reacts.filter((r) => !(r.postId === postId && r.userId === 'demo')); if (kind) s.reacts.push({ postId, userId: 'demo', kind }); }); },
     async report() { /* 데모: 기록만 */ },
     async hide(postId, hidden) { save((s) => { const p = s.posts.find((x) => x.id === postId); if (p) p.hidden = hidden; }); },

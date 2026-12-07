@@ -179,7 +179,7 @@ function EventView() {
         catch (x) { say((x as Error).message); }
       }} />}
       {upload && <UploadSheet ev={ev} vol={vol} onClose={() => setUpload(false)} onDone={(v) => { setUpload(false); say('컷을 올렸어요'); setVol(v); loadCuts(); loadEv(); }} />}
-      {open && <CutSheet cut={open} admin={admin} onClose={() => setOpen(null)} onChanged={() => { loadCuts(); loadEv(); }} />}
+      {open && <CutSheet cut={open} vols={ev.vols} admin={admin} onClose={() => setOpen(null)} onChanged={() => { loadCuts(); loadEv(); }} />}
     </div>
   );
 }
@@ -301,7 +301,7 @@ function UploadSheet({ ev, vol, onClose, onDone }: { ev: ReadEvent; vol: number;
 }
 
 /** 컷 크게 보기 + 공감 + 댓글·대댓글 */
-function CutSheet({ cut, admin, onClose, onChanged }: { cut: Cut; admin: boolean; onClose: () => void; onChanged: () => void }) {
+function CutSheet({ cut, vols, admin, onClose, onChanged }: { cut: Cut; vols: number; admin: boolean; onClose: () => void; onChanged: () => void }) {
   const er = useEvents();
   const { say } = useLibrary();
   const [c, setC] = useState(cut);
@@ -310,6 +310,23 @@ function CutSheet({ cut, admin, onClose, onChanged }: { cut: Cut; admin: boolean
   const [body, setBody] = useState('');
   const [reply, setReply] = useState<CutComment | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [edit, setEdit] = useState<{ vol: number; page: string; caption: string; spoiler: boolean } | null>(null);
+  const [cedit, setCedit] = useState<{ id: string; body: string } | null>(null);
+  const saveCut = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!edit) return;
+    const pg = parseInt(edit.page), cap = edit.caption.trim();
+    if (!(pg >= 1 && pg <= 999)) { say('몇 쪽인지 적어 주세요(쪽 순서로 보여요)'); return; }
+    if (!cap) return;
+    try {
+      await er.editCut(c.id, { vol: edit.vol, page: pg, caption: cap, spoiler: edit.spoiler });
+      setC({ ...c, vol: edit.vol, page: pg, caption: cap, spoiler: edit.spoiler, edited: true }); setEdit(null); onChanged();
+      say(edit.vol !== c.vol ? `${edit.vol}권으로 옮겼어요` : '고쳤어요');
+    } catch (x) { say((x as Error).message); }
+  };
+  const saveComment = async () => {
+    const t = cedit?.body.trim(); if (!cedit || !t) return;
+    try { await er.editComment(cedit.id, t); setCedit(null); await load(); } catch (x) { say((x as Error).message); }
+  };
   const load = useCallback(() => er.comments(c.id).then(setList, (x: Error) => say(x.message)), [er, c.id, say]);
   useEffect(() => { queueMicrotask(() => { load(); er.me().then(setMe, () => {}); }); }, [load, er]);
   const react = async (k: ReactKind) => {
@@ -327,11 +344,17 @@ function CutSheet({ cut, admin, onClose, onChanged }: { cut: Cut; admin: boolean
   const startReply = (x: CutComment) => { setReply(x); if (x.parentId) setBody(`@${x.user.roomName} `); input.current?.focus(); };
   const tops = (list ?? []).filter((x) => !x.parentId);
   const kids = (id: string) => (list ?? []).filter((x) => x.parentId === id);
-  const line = (x: CutComment) => (
+  const line = (x: CutComment) => cedit?.id === x.id ? (
+    <div key={x.id} className={'ccm cedit' + (x.parentId ? ' re' : '')}>
+      <textarea value={cedit.body} onChange={(e) => setCedit({ ...cedit, body: e.target.value })} maxLength={300} rows={2} autoFocus aria-label="댓글 고치기" />
+      <span className="small"><button className="link inline" disabled={!cedit.body.trim()} onClick={saveComment}>저장</button><button className="link inline" onClick={() => setCedit(null)}>취소</button></span>
+    </div>
+  ) : (
     <div key={x.id} className={'ccm' + (x.parentId ? ' re' : '')}>
       <p><Link href={`/walk/${x.user.id}`}><b>{x.user.roomName}</b></Link> {x.deleted ? <span className="muted">지운 댓글이에요</span> : x.body}</p>
-      <span className="small muted">{ago(x.createdAt)}
+      <span className="small muted">{ago(x.createdAt)}{x.edited && !x.deleted ? ' · 수정됨' : ''}
         {!x.deleted && <button className="link inline" onClick={() => startReply(x)}>답글</button>}
+        {!x.deleted && x.user.id === me && <button className="link inline" onClick={() => setCedit({ id: x.id, body: x.body })}>고치기</button>}
         {!x.deleted && (x.user.id === me || admin) && <button className="link inline" onClick={async () => { try { await er.deleteComment(x.id); await load(); } catch (y) { say((y as Error).message); } }}>지우기</button>}
       </span>
     </div>
@@ -343,12 +366,24 @@ function CutSheet({ cut, admin, onClose, onChanged }: { cut: Cut; admin: boolean
         {/* eslint-disable-next-line @next/next/no-img-element -- 회원만 보는 서명 주소 이미지 */}
         <img className="cutbig" src={c.url} alt={`${c.vol}권 컷`} style={{ aspectRatio: `${c.w} / ${c.h}` }} draggable={false} onContextMenu={(e) => e.preventDefault()} />
         <p className="small cutwho"><Link href={`/walk/${c.user.id}`}><AvatarThumb hair={c.user.hair} outfit={c.user.outfit} scale={0.6} /><b>{c.user.roomName}</b></Link>
-          <span className="muted">&nbsp;· {c.vol}권{c.page ? ` ${c.page}쪽` : ''} · {ago(c.createdAt)}</span></p>
-        <p className="cutcap">{c.caption}</p>
+          <span className="muted">&nbsp;· {c.vol}권{c.page ? ` ${c.page}쪽` : ''} · {ago(c.createdAt)}{c.edited ? ' · 수정됨' : ''}</span></p>
+        {edit ? (
+          <form className="cutedit" onSubmit={saveCut}>
+            <div className="row2f">
+              <label className="field">권<select value={edit.vol} onChange={(e) => setEdit({ ...edit, vol: Number(e.target.value) })}>{Array.from({ length: vols }, (_, i) => <option key={i} value={i + 1}>{i + 1}권</option>)}</select></label>
+              <label className="field">쪽<input value={edit.page} onChange={(e) => setEdit({ ...edit, page: e.target.value.replace(/\D/g, '').slice(0, 3) })} inputMode="numeric" placeholder="예: 42" required /></label>
+            </div>
+            <label className="field">한 줄 코멘트<textarea value={edit.caption} onChange={(e) => setEdit({ ...edit, caption: e.target.value })} maxLength={200} required /></label>
+            <label className="chkrow small"><input type="checkbox" checked={edit.spoiler} onChange={(e) => setEdit({ ...edit, spoiler: e.target.checked })} /> 결정적 장면이라 가리기(눌러야 보여요)</label>
+            <div className="cutacts"><button className="btn primary sm" disabled={!edit.caption.trim()}>저장</button><button type="button" className="btn sm" onClick={() => setEdit(null)}>취소</button></div>
+            <p className="small muted">사진을 바꾸려면 컷을 지우고 다시 올려 주세요.</p>
+          </form>
+        ) : <p className="cutcap">{c.caption}</p>}
         <div className="reacts" role="group" aria-label="공감">
           {REACTS.map((r) => <button key={r.k} className={c.mine === r.k ? 'on' : ''} aria-pressed={c.mine === r.k} onClick={() => react(r.k)}>{r.e} {r.name} {c.reacts[r.k] || ''}</button>)}
         </div>
         <div className="cutacts small">
+          {c.user.id === me && !edit && <button className="link inline" onClick={() => setEdit({ vol: c.vol, page: c.page ? String(c.page) : '', caption: c.caption, spoiler: c.spoiler })}>컷 고치기</button>}
           {c.user.id === me && <button className="link inline" onClick={async () => { if (!confirm('이 컷을 지울까요? 댓글도 함께 지워져요')) return; try { await er.deleteCut(c); say('지웠어요'); onChanged(); onClose(); } catch (x) { say((x as Error).message); } }}>컷 지우기</button>}
           {c.user.id !== me && <button className="link inline" onClick={async () => { try { await er.report(c.id); say('신고했어요. 관리자가 확인할게요'); } catch (x) { say((x as Error).message); } }}>신고</button>}
           {admin && <button className="link inline" onClick={async () => { try { await er.hide(c.id, !c.hidden); setC({ ...c, hidden: !c.hidden }); onChanged(); say(c.hidden ? '다시 보이게 했어요' : '숨겼어요'); } catch (x) { say((x as Error).message); } }}>{c.hidden ? '숨김 풀기' : '숨기기(관리자)'}</button>}

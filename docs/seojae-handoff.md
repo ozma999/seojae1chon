@@ -214,7 +214,7 @@ pixel-library-plan.html(기획서 v0.6 + 프로토타입)과 seojae-art-src 폴�
 서로 초대한 사이 · 둘 다 태초가족 · 일촌 신청을 수락한 사이. 서재산책 목록과 방명록 쓰기는 일촌만. 서재 링크는 로그인한 누구나 열 수 있음(거기서 신청).
 
 ### DB 마이그레이션(Supabase SQL Editor에서 순서대로)
-`supabase/migrations/` 파일 이름순. 최근: `20261126000000_social` · `20261127000000_forest` · `20261128000000_forest_rules` · `20261203000000_read_together`(같이 읽기) · `20261204000000_read_together_awards`(12.31까지·하루 50장·수상). 로컬 검증: `bash supabase/tests/run_local.sh`.
+`supabase/migrations/` 파일 이름순. 최근: `20261126000000_social` · `20261127000000_forest` · `20261128000000_forest_rules` · `20261203000000_read_together`(같이 읽기) · `20261204000000_read_together_awards`(12.31까지·하루 50장·수상) · `20261207000000_read_together_edit`(컷·댓글 고치기). 로컬 검증: `bash supabase/tests/run_local.sh`.
 
 ### 환경 변수(Vercel)
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `KAKAO_REST_KEY`, `GOOGLE_BOOKS_KEY`, `ANTHROPIC_API_KEY`(장르 AI 분류·사진 등록).

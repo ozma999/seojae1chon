@@ -244,3 +244,24 @@ insert into public.event_members (event_id, read_vol) select id, 21 from public.
 update public.event_members set read_vol = 5 where user_id = auth.uid() and event_id = (select id from public.events where slug = 'nana');
 reset role;
 \echo AWARD TESTS PASSED
+-- 고치기: 내 컷(권·쪽·한 줄)·내 댓글만, 고치면 edited_at
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+update public.event_posts set vol = 2, page = 12, caption = '고친 한 줄', spoiler = true where user_id = auth.uid();
+do $$ begin assert (select edited_at is not null and vol = 2 and page = 12 from public.event_posts where caption = '고친 한 줄'), '내 컷 고침'; end $$;
+select pg_temp.expect_fail($$update public.event_posts set vol = 9 where user_id = auth.uid()$$, '없는 권으로 옮기기');
+select pg_temp.expect_fail($$update public.event_posts set edited_at = null$$, 'edited_at 직접 쓰기');
+do $$ declare n int; begin update public.event_comments set body = '남의 댓글'; get diagnostics n = row_count; assert n = 0, '남의 댓글은 못 고침(RLS)'; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+do $$ declare n int; begin update public.event_posts set caption = '남의 컷'; get diagnostics n = row_count; assert n = 0, '남의 컷은 못 고침(RLS)'; end $$;
+update public.event_comments set body = '고친 댓글' where parent_id is null;
+do $$ begin assert (select edited_at is not null from public.event_comments where body = '고친 댓글'), '내 댓글 고침'; end $$;
+update public.event_comments set deleted = true where parent_id is not null;
+select pg_temp.expect_fail($$update public.event_comments set body = 'x' where deleted$$, '지운 댓글 고치기');
+select pg_temp.expect_fail($$update public.event_comments set deleted = false where deleted$$, '지운 댓글 되살리기');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect_fail($$update public.event_posts set caption = '관리자가 고침'$$, '관리자도 남의 컷 글은 못 고침');
+select pg_temp.expect_fail($$update public.event_comments set body = '관리자가 고침' where not deleted$$, '관리자도 남의 댓글은 못 고침');
+update public.event_posts set spoiler = false;
+reset role;
+\echo EDIT TESTS PASSED
