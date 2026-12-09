@@ -4,12 +4,16 @@ import type { ArtLevel, ArtManifest, ItemId, RoomBook, RoomState, ThemeKey, Tod 
 import { autoTheme, bragList, itemOn, pickLevel, pickedVar, themePicks, type Placed } from './logic';
 import { autoTod } from './time';
 import { EBOOK_MARK } from './look';
-import { parseGarden, placeGarden, type PlantsData } from './garden';
+import { levelSlots, parseGarden, placeGarden, type GardenEntry, type PlantsData } from './garden';
+import { kstDay, seasonNow, type AccKind } from './season';
+import { ACC_PAD, buildTree, drawAcc, drawTreeLights, windowFx, type Glass, type XmasData } from './xmas';
 
 export interface LoadedArt {
   art: ArtManifest;
   /** 식물 정원(public/art/plants.json). 못 받으면 null — 방은 식물 없이 그린다 */
   plants: PlantsData | null;
+  /** 크리스마스 트리(public/art/xmas/xmas.json). 못 받으면 null — 트리 없이 그린다 */
+  xmas: XmasData | null;
   img: (path: string) => HTMLImageElement;
   /** 필요한 그림만 받아 둔다(이미 받은 건 건너뜀) */
   need: (paths: Iterable<string>) => Promise<void>;
@@ -19,9 +23,10 @@ export interface LoadedArt {
  * (예전에는 모든 방·스타일·꾸미기 모양 340여 장을 처음에 한꺼번에 받았다)
  */
 export async function loadArt(base = '/art'): Promise<LoadedArt> {
-  const [art, plants]: [ArtManifest, PlantsData | null] = await Promise.all([
+  const [art, plants, xmas]: [ArtManifest, PlantsData | null, XmasData | null] = await Promise.all([
     fetch(`${base}/manifest.json`).then((r) => r.json()),
     fetch(`${base}/plants.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`${base}/xmas/xmas.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   // 예전 '화분' 아이템(50권)은 식물 정원으로 바뀌었다
   art.itemdefs = art.itemdefs.filter((d) => d.id !== 'plant');
@@ -42,7 +47,7 @@ export async function loadArt(base = '/art'): Promise<LoadedArt> {
   };
   const need = async (paths: Iterable<string>) => { await Promise.all([...new Set(paths)].map(one)); };
   await need([art.avatar.img]);
-  return { art, plants, img: (p) => map.get(p)!, need };
+  return { art, plants, xmas, img: (p) => map.get(p)!, need };
 }
 
 // ---------- 시간대 조명 ----------
@@ -149,6 +154,25 @@ export interface World {
   /** 샹들리에 효과 자리(켜져 있을 때) */
   fx: { glow: [number, number][]; sparkle: [number, number][] } | null;
   hits: Hit[]; overflow: number; bragSlots: number;
+  /** 크리스마스 트리 전구·별(방 좌표). 트리가 없으면 null */
+  tree: { lights: [number, number][]; star: [number, number] | null } | null;
+  /** 창 유리 자리(앞에 걸린 물건·식물은 뺌) — 창밖 눈·썰매용 */
+  glass: Glass;
+  /** 시즌 효과: 창밖 눈(12월~1월 첫 토요일), eve = 12월 24·25일 */
+  season: { snow: boolean; eve: boolean };
+}
+/** 트리를 놓을 바닥 자리: 꾸미기에서 고른 자리(picks.tree) → 식물이 없는 큰 자리 → 아무 빈자리 → 첫 자리 */
+export function treeSlot(plants: PlantsData | null, li: number, picks: RoomState['picks'], garden: GardenEntry[], roomW = 0) {
+  if (!plants) return null;
+  const floor = levelSlots(plants, li).filter((x) => x.kind === 'floor');
+  if (!floor.length) return null;
+  const chosen = floor.find((x) => x.key === picks?.tree);
+  if (chosen) return chosen;
+  const used = new Set(placeGarden(plants, li, garden).map((g) => g.slot.key));
+  // 방 가장자리에서 잘리지 않는 자리 먼저(가장 큰 트리 + 선물 폭 약 30px)
+  const fitsIn = (x: { x: number }) => !roomW || (x.x >= 30 && x.x <= roomW - 30);
+  const order = [...floor].sort((a, b) => Number(fitsIn(b)) - Number(fitsIn(a)) || Number(b.size === 'L') - Number(a.size === 'L'));
+  return order.find((x) => !used.has(x.key)) ?? order[0];
 }
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const ctx2d = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!;
@@ -162,7 +186,12 @@ export function createRenderer(la: LoadedArt) {
   ];
   /** 뚫린 방(벽이 없는 스타일)에선 벽에 거는 물건(액자·창 커튼)을 걸 데가 없다 */
   const WALL_ONLY = new Set<ItemId>(['deco', 'valance']);
-  const gardenOf = (li: number, st: RoomState) => (plants ? placeGarden(plants, li, parseGarden(st.picks)) : []);
+  /** 심은 식물(트리가 선 자리의 식물은 시즌 동안 쉰다 — 저장은 그대로) */
+  const gardenOf = (li: number, st: RoomState) => {
+    if (!plants) return [];
+    const g = parseGarden(st.picks), ts = st.tree && la.xmas ? treeSlot(plants, li, st.picks, g, art.levels[li].W) : null;
+    return placeGarden(plants, li, ts ? g.filter((e) => e.s !== ts.key) : g);
+  };
   /** 이 상태의 방을 그리는 데 필요한 그림을 받아 둔다(renderWorld 전에 부른다) */
   async function prepare(st: RoomState) {
     const { li } = pickLevel(art, st.books), L = art.levels[li];
@@ -171,7 +200,8 @@ export function createRenderer(la: LoadedArt) {
     const on = (id: ItemId) => itemOn(art, id, st.books.length, st.itemsOff) && !(art.themes[theme]?.open && WALL_ONLY.has(id));
     const paths = [L.bg[theme] ?? L.bg.attic, ...winsOf(L, theme, tod).map((w) => w.src),
       ...L.items.filter((it) => on(it.id) && (!it.var || it.var === pickedVar(art, it.id, pk))).map((it) => it.img),
-      ...gardenOf(li, st).map((g) => g.plant.img), ...(L.over?.[theme] ? [L.over[theme]!] : [])];
+      ...gardenOf(li, st).map((g) => g.plant.img), ...(L.over?.[theme] ? [L.over[theme]!] : []),
+      ...(st.tree && la.xmas ? [la.xmas.stages[st.tree.stage].img] : [])];
     await la.need(paths);
   }
   const shade = makeShader(art.pal);
@@ -235,15 +265,33 @@ export function createRenderer(la: LoadedArt) {
       if (tod !== '낮') shade(cx, im.width, im.height, tod, lights, null, g.x, g.y);
       floor.push({ id: 'plant:' + g.plant.id, c, x: g.x, y: g.y, base: g.base, w: im.width });
     }
-    // 방의 시간(창 유리 제외)
-    if (tod !== '낮') {
-      const wm = canvas(L.W, L.H), wx = ctx2d(wm);
-      winImgs.forEach(({ w, im }) => wx.drawImage(im, w.x, w.y));
-      wx.globalCompositeOperation = 'destination-out';
-      wallItems.forEach((it) => wx.drawImage(img(it.img), it.x, it.y));
-      backPlants.forEach((g) => wx.drawImage(img(g.plant.img), g.x, g.y));   // 창 앞에 걸린 식물도 시간대 그늘을 받는다
-      shade(x, L.W, L.H, tod, lights, wx.getImageData(0, 0, L.W, L.H).data);
+    // 크리스마스 트리: 바닥 자리 하나에 선다(오너먼트까지 한 장으로 그린 뒤 시간대 그늘)
+    let tree: World['tree'] = null, treeBlock: [number, number, number, number] | null = null, treePoi: World['poi'][number] | null = null;
+    const ts = st.tree && la.xmas ? treeSlot(plants, li, st.picks, parseGarden(st.picks), L.W) : null;
+    if (st.tree && la.xmas && ts) {
+      const tp = buildTree(la.xmas, img(la.xmas.stages[st.tree.stage].img), st.tree), x0 = ts.x - tp.ax, y0 = ts.y - tp.ay;
+      const cx = ctx2d(tp.c);
+      if (tod !== '낮') shade(cx, tp.c.width, tp.c.height, tod, lights, null, x0, y0);
+      floor.push({ id: 'tree', c: tp.c, x: x0, y: y0, base: ts.y, w: tp.c.width });
+      tree = { lights: tp.lights.map(([a, b]) => [a + x0, b + y0]), star: tp.star ? [tp.star[0] + x0, tp.star[1] + y0] : null };
+      treeBlock = [ts.x - tp.wide - 2, ts.y - 6, ts.x + tp.wide + 2, ts.y + 3];
+      const right = ts.x > L.W / 2;
+      treePoi = { kind: 'plant', x: Math.round(ts.x + (right ? -tp.wide - 14 : tp.wide + 14)), y: ts.y, face: right ? 'right' : 'left' };
     }
+    // 창 유리 자리(앞에 걸린 물건·식물은 뺌): 방의 시간 그늘에서 빼고, 창밖 눈·썰매도 여기에만
+    const wm = canvas(L.W, L.H), wx = ctx2d(wm);
+    winImgs.forEach(({ w, im }) => wx.drawImage(im, w.x, w.y));
+    wx.globalCompositeOperation = 'destination-out';
+    wallItems.forEach((it) => wx.drawImage(img(it.img), it.x, it.y));
+    backPlants.forEach((g) => wx.drawImage(img(g.plant.img), g.x, g.y));   // 창 앞에 걸린 식물도 시간대 그늘을 받는다
+    const wmd = wx.getImageData(0, 0, L.W, L.H).data;
+    if (tod !== '낮') shade(x, L.W, L.H, tod, lights, wmd);
+    const mask = new Uint8Array(L.W * L.H);
+    for (let i = 0; i < mask.length; i++) mask[i] = wmd[i * 4 + 3] ? 1 : 0;
+    const wins = L.win.map((w) => { const im = img((w.img[theme] ?? w.img.attic)[tod]); return { x: w.x, y: w.y, w: im.width, h: im.height }; });
+    const glass: Glass = { mask, W: L.W, wins, moon: wins.length ? wins.reduce((b, w, i) => (w.w * w.h > wins[b].w * wins[b].h ? i : b), 0) : -1 };
+    const sn = seasonNow(), day = kstDay();
+    const season = { snow: !!sn, eve: day.endsWith('-12-24') || day.endsWith('-12-25') };
     // 납작한 러그(base 0)는 밟고 지나간다
     const blocks = floor.filter((f) => f.base > 0 && !f.id.startsWith('plant:')).map((f) => [f.x - 3, f.base - 7, f.x + f.w + 3, f.base + 3] as [number, number, number, number]);
     // 바닥 식물은 화분 폭만큼만 막는다(잎은 위로 퍼져 있어 지나갈 수 있다)
@@ -252,6 +300,7 @@ export function createRenderer(la: LoadedArt) {
       const half = (g.plant.foot ?? g.plant.w / 3) / 2 + 2, cx = g.slot.x;
       blocks.push([cx - half, g.base - 6, cx + half, g.base + 3]);
     }
+    if (treeBlock) blocks.push(treeBlock);
     const need: Record<string, ItemId> = { sofa: 'chair' };
     const poi = (L.walk?.poi ?? []).filter((q) => q.kind !== 'plant' && (!need[q.kind] || on(need[q.kind])));
     // 바닥 식물 옆에 서서 바라보기
@@ -259,38 +308,42 @@ export function createRenderer(la: LoadedArt) {
       const half = (g.plant.foot ?? 20) / 2, right = g.slot.x > L.W / 2;
       poi.push({ kind: 'plant', x: Math.round(g.slot.x + (right ? -half - 14 : half + 14)), y: g.base, face: right ? 'right' : 'left' });
     }
+    if (treePoi) poi.push(treePoi, treePoi);   // 트리는 두 번 넣어 더 자주 들여다본다
     const fx = on('pendant') ? L.fx?.pendant?.[pickedVar(art, 'pendant', pk) ?? 'a'] ?? null : null;
-    return { li, level: L, theme, tod, back, floor, lights, blocks, poi, fx, hits, overflow, bragSlots };
+    return { li, level: L, theme, tod, back, floor, lights, blocks, poi, fx, hits, overflow, bragSlots, tree, glass, season };
   }
 
-  /** 예전 정면 캐릭터 시트(공유 카드·움직임 끔일 때) */
-  function avatar(w: World, hair: number, outfit: number, breath: 0 | 1) {
-    const A = art.avatar, sx = (outfit * 2 + breath) * A.w, sy = hair * A.h;
-    const fx = w.level.foot[0] - A.w / 2, fy = w.level.foot[1] - A.h + 1;
-    const key = [sx, sy, w.tod, fx, fy, w.lights.map((l) => l.id).join()].join('|');
+  /** 예전 정면 캐릭터 시트(공유 카드·움직임 끔일 때). acc = 시즌 소품(위에 여백을 두고 얹는다) */
+  function avatar(w: World, hair: number, outfit: number, breath: 0 | 1, acc: AccKind | null = null) {
+    const A = art.avatar, sx = (outfit * 2 + breath) * A.w, sy = hair * A.h, pad = acc ? ACC_PAD : 0;
+    const fx = w.level.foot[0] - A.w / 2, fy = w.level.foot[1] - A.h - pad + 1;
+    const key = [sx, sy, w.tod, fx, fy, w.lights.map((l) => l.id).join(), acc].join('|');
     let c = avCache.get(key);
     if (!c) {
-      c = canvas(A.w, A.h);
+      c = canvas(A.w, A.h + pad);
       const x = ctx2d(c);
-      x.drawImage(img(A.img), sx, sy, A.w, A.h, 0, 0, A.w, A.h);
-      shade(x, A.w, A.h, w.tod, w.lights, null, fx, fy, 1); // 얼굴이 회색으로 죽지 않게 최소 중간 밝기
+      x.drawImage(img(A.img), sx, sy, A.w, A.h, 0, pad, A.w, A.h);
+      if (acc) drawAcc(x, A.w, A.h + pad, acc, 'front');
+      shade(x, A.w, A.h + pad, w.tod, w.lights, null, fx, fy, 1); // 얼굴이 회색으로 죽지 않게 최소 중간 밝기
       if (avCache.size > 64) avCache.clear();
       avCache.set(key, c);
     }
     return c;
   }
-  const staticActors = (w: World, hair: number, outfit: number, breath: 0 | 1): ActorDraw[] =>
-    [{ src: avatar(w, hair, outfit, breath), x: w.level.foot[0], y: w.level.foot[1] }];
-  /** 걸어 다니는 캐릭터 프레임 한 장(시간대 그늘 입힘, 위치는 8px 단위로 캐시) */
-  function actorFrame(w: World, sheet: HTMLImageElement, fw: number, fh: number, frame: number, x: number, y: number) {
-    const gx = Math.round(x / 8) * 8, gy = Math.round(y / 8) * 8;
-    const key = [sheet.src, frame, w.tod, gx, gy, w.lights.map((l) => l.id + l.x).join()].join('|');
+  const staticActors = (w: World, hair: number, outfit: number, breath: 0 | 1, acc: AccKind | null = null): ActorDraw[] =>
+    [{ src: avatar(w, hair, outfit, breath, acc), x: w.level.foot[0], y: w.level.foot[1] }];
+  /** 걸어 다니는 캐릭터 프레임 한 장(시간대 그늘 입힘, 위치는 8px 단위로 캐시). acc = 시즌 소품, dir = 프레임 방향 */
+  function actorFrame(w: World, sheet: HTMLImageElement, fw: number, fh: number, frame: number, x: number, y: number,
+    acc: AccKind | null = null, dir: 'front' | 'back' | 'side' = 'front') {
+    const gx = Math.round(x / 8) * 8, gy = Math.round(y / 8) * 8, pad = acc ? ACC_PAD : 0;
+    const key = [sheet.src, frame, w.tod, gx, gy, w.lights.map((l) => l.id + l.x).join(), acc].join('|');
     let c = avCache.get(key);
     if (!c) {
-      c = canvas(fw, fh);
+      c = canvas(fw, fh + pad);
       const cx = ctx2d(c);
-      cx.drawImage(sheet, frame * fw, 0, fw, fh, 0, 0, fw, fh);
-      if (w.tod !== '낮') shade(cx, fw, fh, w.tod, w.lights, null, gx - fw / 2, gy - fh + 1, 1);
+      cx.drawImage(sheet, frame * fw, 0, fw, fh, 0, pad, fw, fh);
+      if (acc) drawAcc(cx, fw, fh + pad, acc, dir);
+      if (w.tod !== '낮') shade(cx, fw, fh + pad, w.tod, w.lights, null, gx - fw / 2, gy - fh - pad + 1, 1);
       if (avCache.size > 400) avCache.clear();
       avCache.set(key, c);
     }
@@ -304,7 +357,11 @@ export function createRenderer(la: LoadedArt) {
     ctx.drawImage(w.back, 0, 0, L.W * s, L.H * s);
     drawFx(ctx, w, s, t);
     type D = { base: number; draw: () => void };
-    const list: D[] = w.floor.map((f) => ({ base: f.base, draw: () => ctx.drawImage(f.c, f.x * s, f.y * s, f.c.width * s, f.c.height * s) }));
+    const night = w.tod !== '낮';
+    const list: D[] = w.floor.map((f) => ({ base: f.base, draw: () => {
+      ctx.drawImage(f.c, f.x * s, f.y * s, f.c.width * s, f.c.height * s);
+      if (f.id === 'tree' && w.tree) drawTreeLights(ctx, s, t, night, w.tree.lights, w.tree.star);
+    } }));
     for (const a of actors) list.push({ base: a.base ?? a.y, draw: () => {
       const fw = a.src.width, fh = a.src.height, dx = (a.x - fw / 2) * s, dy = (a.y - fh + 1) * s;
       if (a.flip) { ctx.save(); ctx.translate(dx + fw * s, dy); ctx.scale(-1, 1); ctx.drawImage(a.src, 0, 0, fw * s, fh * s); ctx.restore(); }
@@ -318,6 +375,7 @@ export function createRenderer(la: LoadedArt) {
    * 크리스탈은 2.4초마다 구슬 두 개가 반짝인다. t < 0 이면(동작 줄이기) 일렁임·반짝임 없이 빛만.
    */
   function drawFx(ctx: CanvasRenderingContext2D, w: World, s: number, t: number) {
+    if (w.season.snow) windowFx(ctx, s, t >= 0 ? t : 0, w.glass, w.tod === '밤' && t >= 0, w.season.eve);
     if (t >= 0) ambient(ctx, w, s, t);
     if (!w.fx) return;
     const dot = (x: number, y: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x * s, y * s, s, s); };

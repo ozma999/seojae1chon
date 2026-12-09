@@ -575,3 +575,22 @@ a.btn.primary { color: var(--pri-ink); }
 .cutedit { display: grid; gap: 8px; margin: 6px 0 4px; }
 .cutedit textarea { min-height: 60px; }
 .ccm.cedit textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+
+/* ---------- 크리스마스 트리 카드 ---------- */
+.treecard { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(180deg, #fcf8ef, #f4ead2); }
+.treetop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.treeh { margin: 0; font: 16px var(--pixel); color: #2f5a3c; }
+.treeh small { font: 12px var(--pixel); color: var(--muted); margin-left: 4px; }
+.treeday { margin: 10px 0 4px; }
+.missions { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.missions li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px dashed var(--line); }
+.missions li:last-child { border-bottom: 0; }
+.missions li span { display: grid; }
+.missions li small { color: var(--muted); font-size: 12px; }
+.missions li.closed { opacity: .55; }
+.missions .chip { min-height: 32px; padding: 4px 10px; font-size: 13px; text-decoration: none; color: inherit; }
+.missions .tick { font-style: normal; color: #3a6e44; font-weight: 700; padding-right: 4px; }
+.missions.ach { margin-top: 2px; }
+canvas.orn { image-rendering: pixelated; }
+canvas.orn.dim { opacity: .35; filter: grayscale(.6); }
+.accs { display: flex; gap: 8px; flex-wrap: wrap; }

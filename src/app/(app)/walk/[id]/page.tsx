@@ -19,6 +19,8 @@ import { together } from '@/lib/room/together';
 import { Cover } from '@/components/Cover';
 import type { RoomBook, Genre } from '@/lib/room/types';
 import { Splash } from '@/components/Splash';
+import { seasonPing, seasonRepo } from '@/lib/data/season';
+import { accOf, treeOf, type Ornament } from '@/lib/room/season';
 
 /** 친구 서재 구경(읽기 전용). 책을 누르면 정보와 '내 서재에 추가' */
 // 친구 id는 요청 때 정해지므로 Suspense 안에서 읽는다(cacheComponents)
@@ -35,10 +37,14 @@ function FriendRoom() {
   const [rel, setRel] = useState<IlchonState | null>(null);
   const visited = useRef(false);
   const now = useClock();
+  const [orn, setOrn] = useState<Ornament[] | null>(null);
   useEffect(() => {
     repo.loadRoom(id).then(setRoom, (e: Error) => setErr(e.message));
     repo.ilchonState(id).then(setRel, () => setRel('none'));
-    if (!visited.current) { visited.current = true; repo.visit(id).catch(() => {}); }
+    seasonRepo().of(id).then(setOrn, () => setOrn([]));
+    // 일촌 서재에 놀러 오면 '일촌 서재 놀러 가기' 오너먼트(내 서재가 아닐 때)
+    if (!visited.current) { visited.current = true; repo.visit(id).then(() => { if (me && me.id !== id) seasonPing(say); }, () => {}); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, id]);
   const relAct = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); setRel(await repo.ilchonState(id)); say(ok); } catch (e) { say((e as Error).message); }
@@ -51,10 +57,11 @@ function FriendRoom() {
   const tod = now ? autoTod(now) : null;   // 시각이 바뀌어도 시간대가 같으면 방을 다시 그리지 않는다(캐릭터가 제자리로 돌아가지 않게)
   const state: RoomState | null = useMemo(() => room && tod && {
     books, itemsOff: room.profile.itemsOff, hair: room.profile.hair, outfit: room.profile.outfit, picks: room.profile.picks, theme: pickedTheme(room.profile.picks), tod,
-  }, [room, books, tod]);
+    tree: treeOf(orn, room.profile.picks),
+  }, [room, books, tod, orn]);
   // 내 캐릭터가 놀러 간다(내 서재가 아닐 때만). 내가 먼저 말을 걸고 주인이 대답한다
   const cast = useMemo(() => room && me && me.id !== room.profile.id
-    ? [{ id: 'me', hair: me.hair, outfit: me.outfit }, { id: 'host', hair: room.profile.hair, outfit: room.profile.outfit }] : undefined, [room, me]);
+    ? [{ id: 'me', hair: me.hair, outfit: me.outfit, acc: accOf(me.picks) }, { id: 'host', hair: room.profile.hair, outfit: room.profile.outfit, acc: accOf(room.profile.picks) }] : undefined, [room, me]);
   const theme = world?.theme;
   const lines = useMemo(() => room ? makeLines(room.entries, mine, { scene: theme ? { attic: '바다', space: '우주', manga: '도시', study: '숲', aqua: '바닷속', forest: '숲', snow: '눈밭', island: '바다' }[theme] : undefined, open: !!theme && ['aqua', 'forest', 'snow', 'island'].includes(theme) }) : undefined, [room, mine, theme]);
   if (err) return <p className="pad err">서재를 열지 못했어요: {err}</p>;

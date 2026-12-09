@@ -10,6 +10,7 @@ import { defaultLook } from '@/lib/room/look';
 import type { ArtManifest, RoomBook, Tod } from '@/lib/room/types';
 import { pickLevel } from '@/lib/room/logic';
 import { expandSets } from '@/lib/books/custom';
+import { seasonPing } from '@/lib/data/season';
 
 /** 서버 저장 전 화면에 먼저 보여줄 항목 */
 const tempEntry = (b: BookInfo, method: AddMethod): LibraryEntry => ({
@@ -151,6 +152,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       try {
         const e = await repo.add(b, { method, format });
         setEntries((x) => x.map((y) => (y.id === tmp.id ? e : y)));
+        seasonPing(say, 2600);   // 12월: '책 꽂기' 오너먼트(꽂았어요 알림 뒤에)
         return e;
       } catch (err) {
         setEntries((x) => x.filter((y) => y.id !== tmp.id));
@@ -167,6 +169,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         const es = await repo.addMany(books, { method });
         const tmpIds = new Set(temps.map((t) => t.id));
         setEntries((x) => [...x.filter((y) => !tmpIds.has(y.id) && !es.some((e) => e.id === y.id)), ...es]);
+        if (es.length) seasonPing(say, 2600);
         return es;
       } catch (err) {
         const tmpIds = new Set(temps.map((t) => t.id));

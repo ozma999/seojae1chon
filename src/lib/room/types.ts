@@ -1,3 +1,5 @@
+import type { TreeState } from './season';
+
 export type Tod = '새벽' | '낮' | '노을' | '밤';
 export type ThemeKey = 'attic' | 'space' | 'manga' | 'study' | 'aqua' | 'forest' | 'snow' | 'island';
 export type Genre = 'lit' | 'sf' | 'manga' | 'hum';
@@ -77,4 +79,6 @@ export interface RoomState {
   tod: Tod | null;
   /** 꾸미기에서 고른 모양·색 { rug: 'b1' } */
   picks?: Record<string, string | number>;
+  /** 크리스마스 트리(시즌이 아니거나 치웠으면 없음) — season.treeOf로 만든다 */
+  tree?: TreeState | null;
 }

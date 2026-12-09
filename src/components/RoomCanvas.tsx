@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRenderer, loadArt, type ActorDraw, type Hit, type World } from '@/lib/room/render';
 import type { RoomState } from '@/lib/room/types';
 import { Sim, frameOf } from '@/lib/room/actors';
+import { accOf, type AccKind } from '@/lib/room/season';
 
 let artPromise: ReturnType<typeof loadArt> | null = null;
 export const getRenderer = async () => createRenderer(await (artPromise ??= loadArt()));
@@ -21,7 +22,8 @@ function loadSheet(path: string) {
   return p;
 }
 
-export interface CastMember { id: string; hair: number; outfit: number }
+/** acc = 시즌 소품(산타 모자 등). 시즌 밖이면 accOf가 null을 준다 */
+export interface CastMember { id: string; hair: number; outfit: number; acc?: AccKind | null }
 // 방을 다시 그려도(책 추가·설정 변경) 캐릭터가 처음 자리로 돌아가지 않게, 레벨별 마지막 위치를 기억한다
 const lastPos = new Map<string, { x: number; y: number }>();
 
@@ -54,8 +56,9 @@ export function RoomCanvas({ state, onWorld, onPick, cast, lines }: {
     if (r && world) onWorld?.(world, r);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r, world]);
-  const members = useMemo(() => cast ?? [{ id: 'me', hair: state.hair, outfit: state.outfit }], [cast, state.hair, state.outfit]);
-  const castKey = members.map((m) => `${m.id}:${m.hair}:${m.outfit}`).join(',');
+  const myAcc = accOf(state.picks);
+  const members = useMemo<CastMember[]>(() => cast ?? [{ id: 'me', hair: state.hair, outfit: state.outfit, acc: myAcc }], [cast, state.hair, state.outfit, myAcc]);
+  const castKey = members.map((m) => `${m.id}:${m.hair}:${m.outfit}:${m.acc ?? ''}`).join(',');
   const linesRef = useRef(lines);
   useEffect(() => { linesRef.current = lines; }, [lines]);
 
@@ -79,11 +82,12 @@ export function RoomCanvas({ state, onWorld, onPick, cast, lines }: {
       return { iw, ih, cssW };
     };
     const actors = (): ActorDraw[] => {
-      if (!sim || !idx) return members.map((m) => r.staticActors(world, m.hair, m.outfit, breath)[0]).slice(0, 1);
+      if (!sim || !idx) return members.map((m) => r.staticActors(world, m.hair, m.outfit, breath, m.acc ?? null)[0]).slice(0, 1);
       return sim.actors.map((a, i) => {
         const f = frameOf(a, sim!.now, !!sim!.bubble(a));
         const [start] = idx!.frames[f.name];
-        return { src: r.actorFrame(world, sheets[i], idx!.w, idx!.h, start + f.k, a.x, a.y), x: Math.round(a.x), y: Math.round(a.y), flip: a.flip };
+        const dir = f.name.startsWith('back') ? 'back' : f.name.startsWith('side') ? 'side' : 'front';
+        return { src: r.actorFrame(world, sheets[i], idx!.w, idx!.h, start + f.k, a.x, a.y, members[i].acc ?? null, dir), x: Math.round(a.x), y: Math.round(a.y), flip: a.flip };
       });
     };
     const paint = () => {

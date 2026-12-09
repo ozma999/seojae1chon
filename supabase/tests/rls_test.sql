@@ -265,3 +265,45 @@ select pg_temp.expect_fail($$update public.event_comments set body = '관리자�
 update public.event_posts set spoiler = false;
 reset role;
 \echo EDIT TESTS PASSED
+
+-- ---------- 크리스마스 트리 오너먼트 ----------
+-- 날짜를 받는 season_claim_at은 앱에 열지 않았다(테스트는 관리자 권한으로 날짜를 넣어 부른다)
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+do $$ begin assert (select count(*) from public.season_claim_at('2025-12-10')) = 3, '처음: 시작 선물 2 + 서재 들르기 1'; end $$;
+do $$ begin assert (select count(*) from public.season_claim_at('2025-12-10') where fresh) = 0, '같은 날 다시 불러도 안 늘어남'; end $$;
+insert into public.books (isbn, title) values ('9790000000001', 't1'), ('9790000000002', 't2'), ('9790000000003', 't3'), ('9790000000004', 't4'), ('9790000000005', 't5')
+  on conflict do nothing;
+insert into public.user_books (user_id, isbn, created_at) values ('00000000-0000-0000-0000-00000000000e', '9790000000001', '2025-12-10 12:00+09');
+do $$ begin assert (select count(*) from public.season_claim_at('2025-12-10') where fresh and code = 'd:2025-12-10:book') = 1, '책 추가 미션'; end $$;
+insert into public.visits (host, visitor, day) values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000e', '2025-12-10');
+do $$ begin assert (select count(*) from public.season_claim_at('2025-12-10') where fresh and code = 'd:2025-12-10:ilchon') = 1, '일촌 서재 방문 미션'; end $$;
+insert into public.guestbook (host, author, body, created_at) values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000e', '메리 크리스마스', '2025-12-10 13:00+09');
+do $$ begin
+  assert (select count(*) from public.season_claim_at('2025-12-10') where code like 'd:2025-12-10:%') = 3, '하루 미션은 3개까지';
+  assert not exists (select 1 from public.season_ornaments where code = 'd:2025-12-10:guestbook'), '넷째 미션은 안 받음';
+end $$;
+-- 다음 날: 방명록이 먼저 차례가 오면 받는다
+insert into public.guestbook (host, author, body, created_at) values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000e', '또 왔어요', '2025-12-11 09:00+09');
+do $$ begin assert (select count(*) from public.season_claim_at('2025-12-11') where code like 'd:2025-12-11:%') = 2, '다음 날: 들르기 + 방명록'; end $$;
+-- 업적: 12월에 책 5권
+insert into public.user_books (user_id, isbn, created_at) select '00000000-0000-0000-0000-00000000000e', i, '2025-12-12 10:00+09'
+  from unnest(array['9790000000002', '9790000000003', '9790000000004', '9790000000005']) i;
+do $$ begin assert (select count(*) from public.season_claim_at('2025-12-12') where code = 'a:books5' and fresh) = 1, '업적: 책 5권'; end $$;
+-- 1월: 지난 시즌 것을 그대로 보여 주고 더 주지 않는다 / 다른 달은 없음
+do $$ declare a int; b int; begin
+  select count(*) into a from public.season_ornaments where user_id = '00000000-0000-0000-0000-00000000000e' and season = 2025;
+  select count(*) into b from public.season_claim_at('2026-01-02');
+  assert a = b and a > 0, '1월엔 지난 시즌 트리';
+  assert (select count(*) from public.season_claim_at('2026-06-01')) = 0, '여름엔 없음';
+end $$;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select pg_temp.expect_fail($$select * from public.season_claim_at('2025-12-13')$$, '날짜 넣어 받기');
+select pg_temp.expect_fail($$insert into public.season_ornaments (user_id, season, code, kind, day) values (auth.uid(), 2025, 'a:x', 'red', '2025-12-01')$$, '오너먼트 직접 넣기');
+select pg_temp.expect_fail($$update public.season_ornaments set kind = 'gold'$$, '오너먼트 고치기');
+select count(*) from public.season_claim();
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+do $$ begin assert (select count(*) from public.season_ornaments where user_id = '00000000-0000-0000-0000-00000000000e') > 0, '남의 트리 보기'; end $$;
+reset role;
+\echo SEASON TESTS PASSED

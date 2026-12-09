@@ -1,4 +1,5 @@
 'use client';
+import { seasonPing } from '@/lib/data/season';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useLibrary } from './LibraryProvider';
@@ -24,7 +25,7 @@ export function Guestbook({ host, canWrite, isHost, limit }: { host: string; can
   const send = async () => {
     if (!text.trim()) return;
     setBusy(true);
-    try { await repo.writeGuestbook(host, text); setText(''); await load(); say('방명록을 남겼어요'); }
+    try { await repo.writeGuestbook(host, text); setText(''); await load(); say('방명록을 남겼어요'); seasonPing(say, 2600); }
     catch (e) { say((e as Error).message); } finally { setBusy(false); }
   };
   const del = async (g: GuestNote) => {

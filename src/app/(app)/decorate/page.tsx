@@ -3,7 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '@/components/LibraryProvider';
 import { getRenderer, type Renderer } from '@/components/RoomCanvas';
 import { Garden } from '@/components/Garden';
-import { HAIR_TH, OUTFIT_TH, THEME_KEYS, pickedTheme, pickedVar, themePicks } from '@/lib/room/logic';
+import { HAIR_TH, OUTFIT_TH, THEME_KEYS, pickLevel, pickedTheme, pickedVar, themePicks } from '@/lib/room/logic';
+import { treeSlot } from '@/lib/room/render';
+import { levelSlots, parseGarden, placeGarden } from '@/lib/room/garden';
+import { ACCS, seasonNow, type AccKind } from '@/lib/room/season';
+import { ACC_PAD, drawAcc } from '@/lib/room/xmas';
 import type { ItemId } from '@/lib/room/types';
 import { Splash } from '@/components/Splash';
 
@@ -21,6 +25,7 @@ export default function DecoratePage() {
   return (
     <div className="pad">
       <h1 className="h">꾸미기</h1>
+      {seasonNow() && <XmasDeco r={r} />}
       <Garden r={r} />
       <h2 className="sub" id="style">방 스타일</h2>
       <div className="styles" role="group" aria-label="방 스타일">
@@ -109,20 +114,63 @@ function VarPicker({ r, id, picks, onPick }: { r: Renderer; id: ItemId; picks?: 
   );
 }
 
-function AvatarBtn({ r, hair, outfit, label, on, locked, onClick }: {
+function AvatarBtn({ r, hair, outfit, label, on, locked, onClick, acc }: {
   r: Renderer; hair: number; outfit: number; label: string; on: boolean; locked: boolean; onClick: () => void;
+  /** 시즌 소품을 얹어 보여 줄 때(위에 여백) */
+  acc?: AccKind | null;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const pad = acc !== undefined ? ACC_PAD : 0;
   useEffect(() => {
-    const A = r.art.avatar, c = ref.current!.getContext('2d')!;
+    const A = r.art.avatar, c = ref.current!.getContext('2d', { willReadFrequently: true })!;
     const im = new Image();
-    im.onload = () => { c.clearRect(0, 0, A.w, A.h); c.drawImage(im, outfit * 2 * A.w, hair * A.h, A.w, A.h, 0, 0, A.w, A.h); };
+    im.onload = () => {
+      c.clearRect(0, 0, A.w, A.h + pad); c.drawImage(im, outfit * 2 * A.w, hair * A.h, A.w, A.h, 0, pad, A.w, A.h);
+      if (acc) drawAcc(c, A.w, A.h + pad, acc, 'front');
+    };
     im.src = `/art/${A.img}`;
-  }, [r, hair, outfit]);
+  }, [r, hair, outfit, acc, pad]);
   return (
     <button className="charbtn" aria-pressed={on} disabled={locked} onClick={onClick}>
-      <canvas ref={ref} width={r.art.avatar.w} height={r.art.avatar.h} />
+      <canvas ref={ref} width={r.art.avatar.w} height={r.art.avatar.h + pad} />
       <span>{label}</span>
     </button>
+  );
+}
+
+/** 12월~1월 첫 토요일: 캐릭터 시즌 소품 + 트리 자리 */
+function XmasDeco({ r }: { r: Renderer }) {
+  const { profile, roomBooks, updateProfile, say } = useLibrary();
+  if (!profile) return null;
+  const save = (picks: Record<string, string | number>, msg: string) => updateProfile({ picks: { ...profile.picks, ...picks } }).then(() => say(msg), (e: Error) => say(e.message));
+  const cur = (profile.picks?.acc as AccKind | undefined) || null;
+  const li = pickLevel(r.art, roomBooks).li, g = parseGarden(profile.picks);
+  const floor = r.plants ? levelSlots(r.plants, li).filter((x) => x.kind === 'floor') : [];
+  const ts = treeSlot(r.plants, li, profile.picks, g, r.art.levels[li].W);
+  const planted = new Set(r.plants ? placeGarden(r.plants, li, g).map((d) => d.slot.key) : []);
+  return (
+    <>
+      <h2 className="sub" id="xmas">🎄 크리스마스 꾸미기</h2>
+      <p className="small muted">시즌 소품과 트리는 1월 첫 토요일까지 보여요. 일촌이 놀러 와도 그대로 보여요.</p>
+      <div className="chars accs" role="group" aria-label="시즌 소품">
+        <AvatarBtn r={r} hair={profile.hair} outfit={profile.outfit} label="없음" on={!cur} locked={false} acc={null} onClick={() => save({ acc: '' }, '소품을 벗었어요')} />
+        {ACCS.map((a) => (
+          <AvatarBtn key={a.id} r={r} hair={profile.hair} outfit={profile.outfit} label={a.name} on={cur === a.id} locked={false} acc={a.id}
+            onClick={() => save({ acc: a.id }, `${a.name}를 썼어요`)} />
+        ))}
+      </div>
+      {floor.length > 1 && ts && (
+        <>
+          <p className="small" style={{ margin: '12px 0 0' }}>트리 자리 <small className="muted">(식물이 있던 자리면 시즌 동안 식물이 잠시 쉬어요)</small></p>
+          <div className="chiprow" role="group" aria-label="트리 자리">
+            {floor.map((x, i) => (
+              <button key={x.key} className="chip" aria-pressed={x.key === ts.key} onClick={() => save({ tree: x.key }, '트리를 옮겼어요')}>
+                {x.x < (r.art.levels[li].W / 3) ? '왼쪽' : x.x > (r.art.levels[li].W * 2 / 3) ? '오른쪽' : '가운데'} {i + 1}{planted.has(x.key) ? ' · 식물' : ''}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   );
 }

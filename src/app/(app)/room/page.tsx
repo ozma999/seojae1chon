@@ -20,6 +20,9 @@ import { EventBanner } from '@/components/events/EventBanner';
 import { DEFAULT_ROOM_NAME } from '@/lib/room/names';
 import { newlyUnlocked, unlockedCount, type PlantsData } from '@/lib/room/garden';
 import { Splash } from '@/components/Splash';
+import { TreeCard } from '@/components/season/TreeCard';
+import { SEASON_EVENT, seasonRepo } from '@/lib/data/season';
+import { freshMessage, treeOf, type Ornament } from '@/lib/room/season';
 
 const TODS: Tod[] = ['새벽', '낮', '노을', '밤'];
 
@@ -31,6 +34,16 @@ export default function RoomPage() {
   const [art, setArt] = useState<{ itemdefs: { id: string; th: number; name: string; vars?: unknown[] }[]; themes: Record<string, { name: string }> } | null>(null);
   const [plants, setPlants] = useState<PlantsData | null>(null);
   const [pick, setPick] = useState<LibraryEntry | null>(null);
+  // 크리스마스 트리: 서재를 열면 오늘 몫 오너먼트를 받는다(다른 화면에서 받으면 이벤트로 바로 반영)
+  const [orn, setOrn] = useState<Ornament[] | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    seasonRepo().claim().then((o) => { if (!alive) return; setOrn(o); const m = freshMessage(o); if (m) say(m); }, () => alive && setOrn([]));
+    const on = (e: Event) => setOrn((e as CustomEvent<Ornament[]>).detail);
+    window.addEventListener(SEASON_EVENT, on);
+    return () => { alive = false; window.removeEventListener(SEASON_EVENT, on); };
+  }, [ready, say]);
   // 이름이 기본값이면 한 번만 묻는다(닫으면 이 기기에선 다시 안 물음)
   const [askName, setAskName] = useState(false);
   useEffect(() => {
@@ -41,7 +54,8 @@ export default function RoomPage() {
   const autoT = now ? autoTod(now) : '낮';
   const state: RoomState | null = useMemo(() => profile && {
     books: roomBooks, itemsOff: profile.itemsOff, hair: profile.hair, outfit: profile.outfit, theme: pickedTheme(profile.picks), tod: tod ?? autoT, picks: profile.picks,
-  }, [profile, roomBooks, tod, autoT]);
+    tree: treeOf(orn, profile.picks),
+  }, [profile, roomBooks, tod, autoT, orn]);
 
   // 새 아이템·방 확장 알림
   const prev = useRef<{ n: number; li: number } | null>(null);
@@ -84,6 +98,8 @@ export default function RoomPage() {
       <EventBanner />
       <section className="pad">
         <Onboarding />
+        <TreeCard orn={orn} picks={profile!.picks} onPick={(patch) => updateProfile({ picks: { ...profile!.picks, ...patch } }).then(
+          () => say(Object.values(patch)[0] === 'off' ? '트리를 치웠어요. 내년에 또 만나요 🎄' : '트리를 조금 더 둘게요'), (e) => say((e as Error).message))} />
         <div className="tally">
           <p className="count"><b>{n.toLocaleString()}</b>권</p>
           <p className="small muted">

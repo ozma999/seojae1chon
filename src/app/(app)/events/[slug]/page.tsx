@@ -11,6 +11,7 @@ import { AWARDS, REACTS, cutScore, eventPhase, type Award, type Cut, type CutCom
 import { cutBlob, loadPicked, sizeOf, type Crop } from '@/lib/cutimage';
 import { seriesKey } from '@/lib/books/series';
 import type { ForestBook } from '@/lib/data/types';
+import { seasonPing } from '@/lib/data/season';
 
 /** 컷 순서: 쪽 순서(이야기 흐름, 같은 쪽은 먼저 올린 것부터 · 쪽 없는 옛 컷은 맨 뒤) · 최신 · 인기 */
 type Sort = 'page' | 'new' | 'hot';
@@ -263,6 +264,7 @@ function UploadSheet({ ev, vol, onClose, onDone }: { ev: ReadEvent; vol: number;
       const out = await cutBlob(im, crop);
       await er.addCut({ eventId: ev.id, vol: v, page: pg, caption: cap.trim(), spoiler, blob: out.blob, w: out.w, h: out.h });
       onDone(v);
+      seasonPing(say, 2600);   // 12월: '같이 읽기' 오너먼트
     } catch (x) { say((x as Error).message); setBusy(false); }
   };
   const pct = (n: number, of: number) => `${(n / of) * 100}%`;
@@ -333,12 +335,12 @@ function CutSheet({ cut, vols, admin, onClose, onChanged }: { cut: Cut; vols: nu
     const next = c.mine === k ? null : k, reacts = { ...c.reacts };
     if (c.mine) reacts[c.mine]--; if (next) reacts[next]++;
     setC({ ...c, mine: next, reacts });
-    try { await er.react(c.id, next); onChanged(); } catch (x) { say((x as Error).message); setC(c); }
+    try { await er.react(c.id, next); onChanged(); if (next) seasonPing(say, 1500); } catch (x) { say((x as Error).message); setC(c); }
   };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     const t = body.trim(); if (!t) return;
-    try { await er.addComment(c.id, t, reply ? reply.parentId ?? reply.id : null); setBody(''); setReply(null); await load(); onChanged(); }
+    try { await er.addComment(c.id, t, reply ? reply.parentId ?? reply.id : null); setBody(''); setReply(null); await load(); onChanged(); seasonPing(say, 1500); }
     catch (x) { say((x as Error).message); }
   };
   const startReply = (x: CutComment) => { setReply(x); if (x.parentId) setBody(`@${x.user.roomName} `); input.current?.focus(); };
