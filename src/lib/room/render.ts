@@ -6,7 +6,7 @@ import { autoTod } from './time';
 import { EBOOK_MARK } from './look';
 import { levelSlots, parseGarden, placeGarden, type GardenEntry, type PlantsData } from './garden';
 import { kstDay, seasonNow, type AccKind } from './season';
-import { ACC_PAD, buildTree, drawAcc, drawTreeLights, windowFx, type Glass, type XmasData } from './xmas';
+import { ACC_PAD, buildTree, drawAcc, drawFrost, drawGarland, drawTreeLights, drawWreath, windowFx, type Glass, type XmasData } from './xmas';
 
 export interface LoadedArt {
   art: ArtManifest;
@@ -138,7 +138,7 @@ function drawSpine(c: CanvasRenderingContext2D, p: Placed) {
 }
 
 // ---------- 방 합성 ----------
-export interface Hit { book?: RoomBook; empty?: boolean; brag?: boolean; x: number; y: number; w: number; h: number }
+export interface Hit { book?: RoomBook; empty?: boolean; brag?: boolean; tree?: boolean; x: number; y: number; w: number; h: number }
 /** 바닥 물건 한 개(시간대 그늘까지 입힌 조각). base = 바닥에 닿는 y(앞뒤 순서) */
 export interface FloorPiece { id: string; c: HTMLCanvasElement; x: number; y: number; base: number; w: number }
 /** 캐릭터 한 프레임: x,y = 발 위치(방 좌표) */
@@ -160,7 +160,11 @@ export interface World {
   glass: Glass;
   /** 시즌 효과: 창밖 눈(12월~1월 첫 토요일), eve = 12월 24·25일 */
   season: { snow: boolean; eve: boolean };
+  /** 창이 거의 가려진 방(유리 40% 미만이 보임)의 시즌 장식: 천장 가랜드 전구 자리 + 성에 */
+  deco: { blocked: boolean; bulbs: [number, number][] };
 }
+/** 창 유리의 40% 넘게 가려지면 창 대신 방 안을 꾸민다 */
+export const BLOCKED_BELOW = 0.4;
 /** 트리를 놓을 바닥 자리: 꾸미기에서 고른 자리(picks.tree) → 식물이 없는 큰 자리 → 아무 빈자리 → 첫 자리 */
 export function treeSlot(plants: PlantsData | null, li: number, picks: RoomState['picks'], garden: GardenEntry[], roomW = 0) {
   if (!plants) return null;
@@ -251,6 +255,12 @@ export function createRenderer(la: LoadedArt) {
       x.drawImage(img(g.plant.img), g.x, g.y);
     });
     const lights = L.lights.filter((l) => on(l.id) && (!l.shape || l.shape === pickedVar(art, l.id, pk)?.[0]));
+    // 크리스마스 트리는 밤에 작은 조명처럼 둘레를 밝힌다(창이 가려진 방도 반짝이게)
+    const ts = st.tree && la.xmas ? treeSlot(plants, li, st.picks, parseGarden(st.picks), L.W) : null;
+    if (st.tree && la.xmas && ts) {
+      const th = la.xmas.stages[st.tree.stage].h;
+      lights.push({ id: 'lamp', x: ts.x, y: Math.round(ts.y - th * 0.45), rx: Math.round(14 + th * 0.55), ry: Math.round(10 + th * 0.4) });
+    }
     const floorItems = L.items.filter((it) => on(it.id) && vOk(it) && it.kind === 'floor');
     const floor: FloorPiece[] = floorItems.map((it) => {
       const im = img(it.img), c = canvas(im.width, im.height), cx = ctx2d(c);
@@ -267,13 +277,14 @@ export function createRenderer(la: LoadedArt) {
     }
     // 크리스마스 트리: 바닥 자리 하나에 선다(오너먼트까지 한 장으로 그린 뒤 시간대 그늘)
     let tree: World['tree'] = null, treeBlock: [number, number, number, number] | null = null, treePoi: World['poi'][number] | null = null;
-    const ts = st.tree && la.xmas ? treeSlot(plants, li, st.picks, parseGarden(st.picks), L.W) : null;
     if (st.tree && la.xmas && ts) {
       const tp = buildTree(la.xmas, img(la.xmas.stages[st.tree.stage].img), st.tree), x0 = ts.x - tp.ax, y0 = ts.y - tp.ay;
       const cx = ctx2d(tp.c);
       if (tod !== '낮') shade(cx, tp.c.width, tp.c.height, tod, lights, null, x0, y0);
       floor.push({ id: 'tree', c: tp.c, x: x0, y: y0, base: ts.y, w: tp.c.width });
       tree = { lights: tp.lights.map(([a, b]) => [a + x0, b + y0]), star: tp.star ? [tp.star[0] + x0, tp.star[1] + y0] : null };
+      const sw = la.xmas.stages[st.tree.stage].w;
+      hits.push({ tree: true, x: Math.round(ts.x - sw / 2), y: y0, w: sw, h: tp.ay + 2 });   // 맨 뒤에 넣어 책보다 먼저 눌린다
       treeBlock = [ts.x - tp.wide - 2, ts.y - 6, ts.x + tp.wide + 2, ts.y + 3];
       const right = ts.x > L.W / 2;
       treePoi = { kind: 'plant', x: Math.round(ts.x + (right ? -tp.wide - 14 : tp.wide + 14)), y: ts.y, face: right ? 'right' : 'left' };
@@ -285,12 +296,45 @@ export function createRenderer(la: LoadedArt) {
     wallItems.forEach((it) => wx.drawImage(img(it.img), it.x, it.y));
     backPlants.forEach((g) => wx.drawImage(img(g.plant.img), g.x, g.y));   // 창 앞에 걸린 식물도 시간대 그늘을 받는다
     const wmd = wx.getImageData(0, 0, L.W, L.H).data;
+    // 창이 가려졌나: 앞에 선 바닥 물건·식물·트리까지 빼고 보이는 유리가 40% 미만이면 방 안을 꾸민다
+    const sn = seasonNow(), day = kstDay();
+    let blocked = false, bulbs: [number, number][] = [];
+    if (sn && !art.themes[theme]?.open) {
+      let total = 0;
+      for (const { im } of winImgs) {
+        const d = ctx2d(canvas(im.width, im.height));
+        d.drawImage(im, 0, 0);
+        const a = d.getImageData(0, 0, im.width, im.height).data;
+        for (let i = 3; i < a.length; i += 4) if (a[i]) total++;
+      }
+      floor.forEach((f) => wx.drawImage(f.c, f.x, f.y));
+      const vis = wx.getImageData(0, 0, L.W, L.H).data;
+      let seen = 0;
+      for (let i = 3; i < vis.length; i += 4) if (vis[i]) seen++;
+      blocked = !total || seen / total < BLOCKED_BELOW || (typeof window !== 'undefined' && (window as { __xmasBlocked?: boolean }).__xmasBlocked === true);
+      if (blocked) {
+        // 가랜드: 가장 큰 창 위 천장 선(위에서부터 내려오다 창 아래 벽 색을 처음 만나는 줄)
+        const big = L.win.map((w, i) => ({ w, im: winImgs[i].im })).sort((a, b) => b.im.width * b.im.height - a.im.width * a.im.height)[0];
+        let gy = Math.round(L.H * 0.06);
+        if (big) {
+          const cx = Math.round(big.w.x + big.im.width / 2), ry = Math.min(L.H - 1, big.w.y + big.im.height + 8), at = (yy: number) => (yy * L.W + cx) * 4;
+          const ref = [gd[at(ry)], gd[at(ry) + 1], gd[at(ry) + 2]];
+          for (let yy = 1; yy < big.w.y; yy++) {
+            const i = at(yy);
+            if (Math.abs(gd[i] - ref[0]) + Math.abs(gd[i + 1] - ref[1]) + Math.abs(gd[i + 2] - ref[2]) < 110) { gy = yy + 1; break; }
+          }
+        }
+        bulbs = drawGarland(x, gy, Math.round(L.W * 0.05), Math.round(L.W * 0.95));
+        // 리스: 식물이 없는 평평한 벽 자리
+        const wallSlot = plants ? levelSlots(plants, li).find((sl) => sl.kind === 'wall' && !garden.some((g) => g.slot.key === sl.key)) : null;
+        if (wallSlot) drawWreath(x, wallSlot.x, wallSlot.y - 8);
+      }
+    }
     if (tod !== '낮') shade(x, L.W, L.H, tod, lights, wmd);
     const mask = new Uint8Array(L.W * L.H);
     for (let i = 0; i < mask.length; i++) mask[i] = wmd[i * 4 + 3] ? 1 : 0;
     const wins = L.win.map((w) => { const im = img((w.img[theme] ?? w.img.attic)[tod]); return { x: w.x, y: w.y, w: im.width, h: im.height }; });
     const glass: Glass = { mask, W: L.W, wins, moon: wins.length ? wins.reduce((b, w, i) => (w.w * w.h > wins[b].w * wins[b].h ? i : b), 0) : -1 };
-    const sn = seasonNow(), day = kstDay();
     const season = { snow: !!sn, eve: day.endsWith('-12-24') || day.endsWith('-12-25') };
     // 납작한 러그(base 0)는 밟고 지나간다
     const blocks = floor.filter((f) => f.base > 0 && !f.id.startsWith('plant:')).map((f) => [f.x - 3, f.base - 7, f.x + f.w + 3, f.base + 3] as [number, number, number, number]);
@@ -310,7 +354,7 @@ export function createRenderer(la: LoadedArt) {
     }
     if (treePoi) poi.push(treePoi, treePoi);   // 트리는 두 번 넣어 더 자주 들여다본다
     const fx = on('pendant') ? L.fx?.pendant?.[pickedVar(art, 'pendant', pk) ?? 'a'] ?? null : null;
-    return { li, level: L, theme, tod, back, floor, lights, blocks, poi, fx, hits, overflow, bragSlots, tree, glass, season };
+    return { li, level: L, theme, tod, back, floor, lights, blocks, poi, fx, hits, overflow, bragSlots, tree, glass, season, deco: { blocked, bulbs } };
   }
 
   /** 예전 정면 캐릭터 시트(공유 카드·움직임 끔일 때). acc = 시즌 소품(위에 여백을 두고 얹는다) */
@@ -376,6 +420,7 @@ export function createRenderer(la: LoadedArt) {
    */
   function drawFx(ctx: CanvasRenderingContext2D, w: World, s: number, t: number) {
     if (w.season.snow) windowFx(ctx, s, t >= 0 ? t : 0, w.glass, w.tod === '밤' && t >= 0, w.season.eve);
+    if (w.deco.blocked) { drawFrost(ctx, s, w.glass); drawTreeLights(ctx, s, t, w.tod !== '낮', w.deco.bulbs, null); }
     if (t >= 0) ambient(ctx, w, s, t);
     if (!w.fx) return;
     const dot = (x: number, y: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x * s, y * s, s, s); };

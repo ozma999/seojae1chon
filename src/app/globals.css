@@ -594,3 +594,12 @@ a.btn.primary { color: var(--pri-ink); }
 canvas.orn { image-rendering: pixelated; }
 canvas.orn.dim { opacity: .35; filter: grayscale(.6); }
 .accs { display: flex; gap: 8px; flex-wrap: wrap; }
+.carol { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; min-width: 36px; padding: 4px 10px;
+  border-radius: 999px; border: 1px solid rgba(27,22,38,.25); background: rgba(252,248,239,.88); font-size: 15px; cursor: pointer; }
+.carol small { font: 11px var(--pixel); color: #2f5a3c; }
+.carol[aria-pressed="true"] { border-color: #3a6e44; }
+.giftcard { margin: 12px 16px; }
+.giftpick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.giftpick .chip { display: inline-flex; align-items: center; gap: 4px; }
+.giftpick .chip[aria-checked="true"] { border-color: var(--pri); color: var(--pri); }
+.ornlist li { grid-template-columns: 24px 1fr auto; }

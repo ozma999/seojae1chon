@@ -80,7 +80,7 @@ export function TreeCard({ orn, picks, onPick }: {
   return (
     <div className="treecard">
       <div className="treetop">
-        <p className="treeh">🎄 {STAGE_NAME[stage]} <small>오너먼트 {n}개</small></p>
+        <p className="treeh">🎄 {STAGE_NAME[stage]} <small>오너먼트 {n}개{orn.some((o) => o.from) ? ` · 일촌 선물 ${orn.filter((o) => o.from).length}` : ''}</small></p>
         <span className="small muted">12월 31일까지</span>
       </div>
       <div className="next">
@@ -101,6 +101,7 @@ export function TreeCard({ orn, picks, onPick }: {
           );
         })}
       </ul>
+      <p className="small muted">방의 트리를 누르면 받은 오너먼트를 볼 수 있어요. 일촌 서재에 가면 그 트리에 하루 하나 달아 줄 수 있어요.</p>
       <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>특별 오너먼트(업적) {ACHIEVEMENTS.filter((a) => have.has(a.code)).length}/{ACHIEVEMENTS.length} {open ? '접기' : '보기'}</button>
       {open && (
         <ul className="missions ach">

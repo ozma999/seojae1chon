@@ -7,9 +7,11 @@ import { GENRE_NAME, autoTheme, bragList, bragTopGenre, pickedTheme } from '../r
 import { shelfTitle, towerInfo } from '../room/stats';
 import { wrapChars } from './text';
 import { hm, sunTimes } from '../room/time';
+import { STAGE_NAME, kstDay, type Ornament, type TreeState } from '../room/season';
 
-export type CardType = 'count' | 'brag' | 'concept' | 'interior';
-export const CARD_NAMES: Record<CardType, string> = { count: '보유량', brag: '자랑 책장', concept: '컨셉', interior: '인테리어' };
+export type CardType = 'count' | 'brag' | 'concept' | 'interior' | 'tree';
+/** tree = 연말 트리 카드(크리스마스 시즌에만 보인다) */
+export const CARD_NAMES: Record<CardType, string> = { count: '보유량', brag: '자랑 책장', concept: '컨셉', interior: '인테리어', tree: '연말 트리' };
 const W = 1080, H = 1920, M = 80;
 const C = { bg: '#f5ecd8', panel: '#fcf8ef', line: '#d8c7a6', ink: '#2e1f1a', muted: '#6e4b35', pri: '#2f5a86', acc: '#8a5212' };
 const GENRE_COL = { lit: '#cc4a3c', sf: '#2c447e', manga: '#b48834', hum: '#3a6e44' } as const;
@@ -41,6 +43,8 @@ async function pixelCover(e: LibraryEntry, book: RoomBook, w: number, h: number)
 export interface CardData {
   type: CardType; profile: Profile; entries: LibraryEntry[]; books: RoomBook[]; tod: Tod; now: Date;
   renderer: ReturnType<typeof createRenderer>;
+  /** 연말 트리 카드: 내 트리(오너먼트 목록 포함) */
+  tree?: { state: TreeState; orn: Ornament[] } | null;
 }
 
 export async function drawCard(d: CardData): Promise<HTMLCanvasElement> {
@@ -60,7 +64,8 @@ export async function drawCard(d: CardData): Promise<HTMLCanvasElement> {
   c.font = PX(30); c.fillStyle = C.pri; c.textAlign = 'right'; c.fillText(CARD_NAMES[d.type], W - M, H - 92); c.textAlign = 'left';
 
   // 방 스냅샷(현재 단계, 지금 시간대)
-  const state: RoomState = { books: d.books, itemsOff: d.profile.itemsOff, hair: d.profile.hair, outfit: d.profile.outfit, theme: pickedTheme(d.profile.picks), tod: d.tod, picks: d.profile.picks };
+  const state: RoomState = { books: d.books, itemsOff: d.profile.itemsOff, hair: d.profile.hair, outfit: d.profile.outfit, theme: pickedTheme(d.profile.picks), tod: d.tod, picks: d.profile.picks,
+    tree: d.tree?.state ?? null };
   await d.renderer.prepare(state);
   const world = d.renderer.renderWorld(state);
   const roomAt = (x: number, y: number, w: number) => {
@@ -166,6 +171,30 @@ export async function drawCard(d: CardData): Promise<HTMLCanvasElement> {
       c.fillStyle = C.muted; c.font = PX(36); c.fillText('대표 책', M, y); y += 60;
       c.fillStyle = C.ink; c.font = SANS(40);
       for (const b of bl) { c.fillText(`· ${wrapChars(b.title, W - 2 * M - 40, (s) => c.measureText(s).width, 1)[0]}`, M, y); y += 58; }
+    }
+  }
+  if (d.type === 'tree' && d.tree) {
+    const { state: ts, orn } = d.tree, year = +kstDay(d.now).slice(0, 4);
+    label(`${year} 연말 트리`, 300);
+    c.fillStyle = '#2f5a3c'; c.font = PX(110); c.fillText(STAGE_NAME[ts.stage], M, 440);
+    c.fillStyle = C.ink; c.font = SANS(44, 700);
+    const gifts = orn.filter((o) => o.from).length;
+    c.fillText(`오너먼트 ${orn.length}개${gifts ? ` · 일촌 선물 ${gifts}개` : ''}`, M, 520);
+    // 트리 클로즈업: 방을 정수 배로 그린 뒤 트리 둘레만 잘라 크게(픽셀 그대로)
+    const k = 4, L = world.level, tmp = document.createElement('canvas'); tmp.width = L.W * k; tmp.height = L.H * k;
+    const tc = tmp.getContext('2d')!;
+    d.renderer.composite(tc, world, k, d.renderer.staticActors(world, d.profile.hair, d.profile.outfit, 0));
+    const th = world.hits.find((h) => h.tree);
+    if (th) {
+      const sx = Math.max(0, th.x - 34), sy = Math.max(0, th.y - 16), sw = Math.min(L.W - sx, th.w + 68), sh = Math.min(L.H - sy, th.h + 22);
+      const box = 860, sc = Math.min((W - 2 * M) / sw, box / sh), dw = Math.round(sw * sc), dh = Math.round(sh * sc), dx = Math.round((W - dw) / 2), dy = 590;
+      c.fillStyle = C.ink; c.fillRect(dx - 6, dy - 6, dw + 12, dh + 12);
+      c.imageSmoothingEnabled = false; c.drawImage(tmp, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh);
+      let y = dy + dh + 90;
+      const thisYear = d.entries.filter((e) => kstDay(new Date(e.addedAt)).startsWith(String(year))).length;
+      c.fillStyle = C.acc; c.font = SANS(44, 700); c.fillText(`올해 꽂은 책 ${thisYear.toLocaleString()}권 · 서재 전체 ${n.toLocaleString()}권`, M, y);
+      y += 70;
+      c.fillStyle = C.muted; c.font = SANS(38); c.fillText('메리 크리스마스, 새해에도 같이 읽어요 🎄', M, y);
     }
   }
   return cv;

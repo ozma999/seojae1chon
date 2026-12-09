@@ -31,8 +31,10 @@ const lastPos = new Map<string, { x: number; y: number }>();
  * 방 그림. 캐릭터는 처음 몇 초 가만히 있다가 방 안을 돌아다닌다(소파에 앉기, 창문·화분·책장 바라보기).
  * cast가 두 명이면(일촌 방문) 가끔 서로 다가가 말풍선을 주고받는다. '동작 줄이기'를 켠 기기는 가만히 서 있다.
  */
-export function RoomCanvas({ state, onWorld, onPick, cast, lines }: {
+export function RoomCanvas({ state, onWorld, onPick, cast, lines, overlay }: {
   state: RoomState;
+  /** 방 그림 위에 얹는 버튼 등(예: 캐롤) */
+  overlay?: React.ReactNode;
   onWorld?: (w: World, r: Renderer) => void;
   onPick?: (h: Hit) => void;
   cast?: CastMember[];
@@ -159,6 +161,7 @@ export function RoomCanvas({ state, onWorld, onPick, cast, lines }: {
   return (
     <div className="roomwrap">
       <canvas ref={ref} onClick={click} className="room" aria-label="픽셀 서재. 책등을 누르면 책 정보가 열려요" />
+      {world && overlay}
       {bubbles.map((b) => <div key={b.id} className="bubble" style={{ left: b.x, top: b.y, ['--tail' as string]: `${b.tail}px` }}>{b.text}</div>)}
       {/* eslint-disable-next-line @next/next/no-img-element -- 작은 심볼 */}
       {!world && <div className="roomloading"><img src="/brand/symbol-v3.png" alt="" width={44} height={44} />서재를 그리는 중…</div>}

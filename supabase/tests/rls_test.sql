@@ -307,3 +307,23 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
 do $$ begin assert (select count(*) from public.season_ornaments where user_id = '00000000-0000-0000-0000-00000000000e') > 0, '남의 트리 보기'; end $$;
 reset role;
 \echo SEASON TESTS PASSED
+
+-- ---------- 일촌 트리에 오너먼트 달아 주기 ----------
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select public.season_gift_at('00000000-0000-0000-0000-00000000000b', 'gold', '2025-12-10');
+do $$ begin assert (select count(*) from public.season_gifts where host = '00000000-0000-0000-0000-00000000000b' and kind = 'gold') = 1, '일촌 트리에 달기'; end $$;
+select pg_temp.expect_fail($$select public.season_gift_at('00000000-0000-0000-0000-00000000000b', 'red', '2025-12-10')$$, '하루 두 번');
+select pg_temp.expect_fail($$select public.season_gift_at('00000000-0000-0000-0000-00000000000f', 'red', '2025-12-11')$$, '일촌 아닌 사람');
+select pg_temp.expect_fail($$select public.season_gift_at('00000000-0000-0000-0000-00000000000a', 'red', '2025-12-11')$$, '내 트리');
+select pg_temp.expect_fail($$select public.season_gift_at('00000000-0000-0000-0000-00000000000b', 'red', '2026-01-02')$$, '1월엔 못 달기');
+select pg_temp.expect_fail($$select public.season_gift_at('00000000-0000-0000-0000-00000000000b', 'star', '2025-12-11')$$, '없는 오너먼트');
+select public.season_gift_at('00000000-0000-0000-0000-00000000000b', 'heart', '2025-12-11');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect_fail($$select public.season_gift_at('00000000-0000-0000-0000-00000000000b', 'red', '2025-12-12')$$, '날짜 넣어 달기');
+select pg_temp.expect_fail($$insert into public.season_gifts (host, season, day, kind) values ('00000000-0000-0000-0000-00000000000b', 2025, '2025-12-13', 'red')$$, '직접 넣기');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+do $$ begin assert (select count(*) from public.season_gifts where host = '00000000-0000-0000-0000-00000000000b') = 2, '누구나 볼 수 있음'; end $$;
+reset role;
+\echo GIFT TESTS PASSED

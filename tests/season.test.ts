@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accOf, clearKey, firstSaturday, freshMessage, giftsOf, nextStage, seasonNow, stageOf, todayDone, treeOf, type Ornament } from '../src/lib/room/season';
+import { accOf, clearKey, firstSaturday, freshMessage, giftsOf, isEve, mergeTree, nextStage, ornReason, seasonNow, stageOf, todayDone, treeOf, type Ornament } from '../src/lib/room/season';
 
 // 서울 시각 → Date (UTC로 9시간 빼기)
 const kst = (s: string) => new Date(Date.parse(s + '+09:00'));
@@ -58,5 +58,26 @@ describe('미션·알림·소품', () => {
     expect(accOf({ acc: 'santa' }, kst('2026-12-24T12:00:00'))).toBe('santa');
     expect(accOf({ acc: 'santa' }, kst('2027-02-01T12:00:00'))).toBeNull();
     expect(accOf({ acc: 'pirate' }, kst('2026-12-24T12:00:00'))).toBeNull();
+  });
+});
+
+describe('일촌 선물·트리 목록·이브', () => {
+  it('내 것과 선물을 날짜순으로(같은 날이면 내 것 먼저)', () => {
+    const own: Ornament[] = [{ code: 'w:1', kind: 'gift', day: '2026-12-09' }, { code: 'd:2026-12-10:checkin', kind: 'red', day: '2026-12-10' }];
+    const gifts: Ornament[] = [{ code: 'g:1', kind: 'heart', day: '2026-12-09', from: '새벽서가' }];
+    expect(mergeTree(own, gifts)!.map((o) => o.code)).toEqual(['w:1', 'g:1', 'd:2026-12-10:checkin']);
+    expect(mergeTree(null, gifts)).toBeNull();
+  });
+  it('받은 이유', () => {
+    expect(ornReason({ code: 'g:1', kind: 'heart', day: '', from: '새벽서가' })).toBe('새벽서가님이 달아 줬어요');
+    expect(ornReason({ code: 'd:2026-12-09:ilchon', kind: 'gold', day: '' })).toBe('일촌 서재 놀러 가기');
+    expect(ornReason({ code: 'a:days7', kind: 'bell', day: '' })).toBe('서재 7일 들르기');
+    expect(ornReason({ code: 'w:2', kind: 'red', day: '' })).toBe('시작 선물');
+  });
+  it('이브는 서울 12월 24·25일', () => {
+    expect(isEve(kst('2026-12-24T00:10:00'))).toBe(true);
+    expect(isEve(kst('2026-12-25T23:50:00'))).toBe(true);
+    expect(isEve(kst('2026-12-26T00:10:00'))).toBe(false);
+    expect(isEve(new Date('2026-12-23T15:30:00Z'))).toBe(true);   // 서울 24일 0시 30분
   });
 });

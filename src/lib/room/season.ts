@@ -5,7 +5,8 @@
 //  · 날짜는 모두 서울 날짜(휴대폰 시간대가 달라도 하루가 어긋나지 않게)
 
 export type OrnKind = 'red' | 'book' | 'gold' | 'berry' | 'cane' | 'bell' | 'bow' | 'snow' | 'house' | 'cookie' | 'heart' | 'bubble' | 'letter' | 'gift';
-export interface Ornament { code: string; kind: OrnKind; day: string; fresh?: boolean }
+/** from = 일촌이 달아 준 오너먼트면 그 사람 서재 이름 */
+export interface Ornament { code: string; kind: OrnKind; day: string; fresh?: boolean; from?: string }
 export type AccKind = 'santa' | 'rudolph' | 'elf';
 
 const KST = 9 * 3600e3;
@@ -108,3 +109,32 @@ export function freshMessage(orn: Ornament[]): string | null {
   const names = [...new Set(f.map((o) => ORN_NAME[o.kind]))].join('·');
   return ach.length ? `🎉 ${ach[0]!.name} 달성! 오너먼트 ${f.length}개(${names})` : `🎄 오너먼트 ${f.length}개를 받았어요 · ${names}`;
 }
+
+// ---------- 일촌 트리에 달아 주기 ----------
+/** 달아 줄 수 있는 오너먼트(하루 한 번, 12월, 일촌에게만 — 서버 season_gift) */
+export const GIFT_KINDS: OrnKind[] = ['red', 'gold', 'heart', 'snow', 'bell'];
+/** 내 오너먼트 + 일촌이 달아 준 오너먼트를 날짜순으로(같은 날이면 내 것 먼저) */
+export function mergeTree(own: Ornament[] | null, gifts: Ornament[] | null): Ornament[] | null {
+  if (!own) return null;
+  return [...own, ...(gifts ?? [])].map((o, i) => ({ o, i })).sort((a, b) => (a.o.day < b.o.day ? -1 : a.o.day > b.o.day ? 1 : a.i - b.i)).map((x) => x.o);
+}
+/** 이 오너먼트를 받은 이유(트리 눌러 보기) */
+export function ornReason(o: Ornament): string {
+  if (o.from) return `${o.from}님이 달아 줬어요`;
+  if (o.code.startsWith('w:')) return '시작 선물';
+  if (o.code.startsWith('a:')) return ACHIEVEMENTS.find((a) => a.code === o.code)?.name ?? '특별 오너먼트';
+  if (o.code.startsWith('d:')) return MISSIONS.find((m) => m.id === o.code.slice(13))?.name ?? '오늘의 오너먼트';
+  return '오너먼트';
+}
+
+// ---------- 크리스마스 이브 ----------
+/** 12월 24·25일(서울) */
+export const isEve = (d: Date = new Date()) => /-12-2[45]$/.test(kstDay(d));
+/** 이브·크리스마스에 일촌 서재에서 주고받는 말(말 걸기, 대답) */
+export const EVE_LINES: [string, string][] = [
+  ['메리 크리스마스! 🎁 선물이야', '우와, 고마워! 나도 준비했어 🎄'],
+  ['선물 교환하자! 🎁', '좋아! 하나, 둘, 셋 🎁'],
+  ['오늘 밤 산타 썰매 봤어?', '창밖으로 지나가는 거 봤어! 🦌'],
+  ['트리 진짜 예쁘다 🎄', '오너먼트 하나씩 모았어!'],
+  ['캐롤 틀어 놓고 책 읽을래?', '좋지, 고요한 밤으로 🎵'],
+];

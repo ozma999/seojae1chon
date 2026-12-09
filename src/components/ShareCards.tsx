@@ -4,20 +4,32 @@ import { useLibrary } from './LibraryProvider';
 import { getRenderer } from './RoomCanvas';
 import { CARD_NAMES, drawCard, type CardType } from '@/lib/cards/draw';
 import { autoTod } from '@/lib/room/time';
+import { seasonRepo } from '@/lib/data/season';
+import { mergeTree, seasonNow, treeOf, type Ornament } from '@/lib/room/season';
 
-/** 공유 카드 4종: 고르면 바로 그려서 미리 보고, 이미지로 저장하거나 공유 */
+/** 공유 카드 4종(+ 크리스마스 시즌엔 연말 트리): 고르면 바로 그려서 미리 보고, 이미지로 저장하거나 공유 */
 export function ShareCards() {
   const { profile, entries, roomBooks, tod, say } = useLibrary();
   const [type, setType] = useState<CardType>('count');
   const [card, setCard] = useState<{ url: string; blob: Blob; key: string } | null>(null);
-  const key = `${type}|${entries.length}|${roomBooks.filter((b) => b.bragAt).length}|${profile?.hair}|${profile?.outfit}`;
+  // 연말 트리 카드: 시즌이고 트리가 있을 때만(읽기만 — 오너먼트를 받지는 않는다)
+  const [orn, setOrn] = useState<Ornament[] | null>(null);
+  const pid = profile?.id;
+  useEffect(() => {
+    if (!pid || !seasonNow()) return;
+    const r = seasonRepo();
+    Promise.all([r.of(pid), r.gifts(pid)]).then(([o, g]) => setOrn(mergeTree(o, g)), () => {});
+  }, [pid]);
+  const tree = orn && profile ? treeOf(orn, profile.picks) : null;
+  const types = (Object.keys(CARD_NAMES) as CardType[]).filter((t) => t !== 'tree' || !!tree);
+  const key = `${type}|${entries.length}|${roomBooks.filter((b) => b.bragAt).length}|${profile?.hair}|${profile?.outfit}|${orn?.length ?? 0}`;
   useEffect(() => {
     if (!profile) return;
     let alive = true;
     (async () => {
       const r = await getRenderer();
       const now = new Date();
-      const cv = await drawCard({ type, profile, entries, books: roomBooks, tod: tod ?? autoTod(now), now, renderer: r });
+      const cv = await drawCard({ type, profile, entries, books: roomBooks, tod: tod ?? autoTod(now), now, renderer: r, tree: tree && orn ? { state: tree, orn } : null });
       const blob = await new Promise<Blob | null>((ok) => cv.toBlob(ok, 'image/png'));
       if (!alive || !blob) return;
       setCard((old) => { if (old) URL.revokeObjectURL(old.url); return { url: URL.createObjectURL(blob), blob, key }; });
@@ -44,7 +56,7 @@ export function ShareCards() {
     <section className="card">
       <h2>공유 카드</h2>
       <div className="chiprow" role="group" aria-label="카드 종류">
-        {(Object.keys(CARD_NAMES) as CardType[]).map((t) => (
+        {types.map((t) => (
           <button key={t} className="chip" aria-pressed={type === t} onClick={() => setType(t)}>{CARD_NAMES[t]}</button>
         ))}
       </div>

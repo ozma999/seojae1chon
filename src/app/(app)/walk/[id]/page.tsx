@@ -19,8 +19,11 @@ import { together } from '@/lib/room/together';
 import { Cover } from '@/components/Cover';
 import type { RoomBook, Genre } from '@/lib/room/types';
 import { Splash } from '@/components/Splash';
+import { CarolButton } from '@/components/season/CarolButton';
 import { seasonPing, seasonRepo } from '@/lib/data/season';
-import { accOf, treeOf, type Ornament } from '@/lib/room/season';
+import { EVE_LINES, accOf, isEve, mergeTree, treeOf, type Ornament } from '@/lib/room/season';
+import { TreeSheet } from '@/components/season/TreeSheet';
+import { GiftCard } from '@/components/season/GiftCard';
 
 /** 친구 서재 구경(읽기 전용). 책을 누르면 정보와 '내 서재에 추가' */
 // 친구 id는 요청 때 정해지므로 Suspense 안에서 읽는다(cacheComponents)
@@ -38,10 +41,15 @@ function FriendRoom() {
   const visited = useRef(false);
   const now = useClock();
   const [orn, setOrn] = useState<Ornament[] | null>(null);
+  const [gifts, setGifts] = useState<Ornament[] | null>(null);
+  const [treeOpen, setTreeOpen] = useState(false);
+  const loadGifts = () => seasonRepo().gifts(id).then(setGifts, () => setGifts([]));
+  const tree = useMemo(() => mergeTree(orn, gifts), [orn, gifts]);
   useEffect(() => {
     repo.loadRoom(id).then(setRoom, (e: Error) => setErr(e.message));
     repo.ilchonState(id).then(setRel, () => setRel('none'));
     seasonRepo().of(id).then(setOrn, () => setOrn([]));
+    loadGifts();
     // 일촌 서재에 놀러 오면 '일촌 서재 놀러 가기' 오너먼트(내 서재가 아닐 때)
     if (!visited.current) { visited.current = true; repo.visit(id).then(() => { if (me && me.id !== id) seasonPing(say); }, () => {}); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,13 +65,15 @@ function FriendRoom() {
   const tod = now ? autoTod(now) : null;   // 시각이 바뀌어도 시간대가 같으면 방을 다시 그리지 않는다(캐릭터가 제자리로 돌아가지 않게)
   const state: RoomState | null = useMemo(() => room && tod && {
     books, itemsOff: room.profile.itemsOff, hair: room.profile.hair, outfit: room.profile.outfit, picks: room.profile.picks, theme: pickedTheme(room.profile.picks), tod,
-    tree: treeOf(orn, room.profile.picks),
-  }, [room, books, tod, orn]);
+    tree: treeOf(tree, room.profile.picks),
+  }, [room, books, tod, tree]);
   // 내 캐릭터가 놀러 간다(내 서재가 아닐 때만). 내가 먼저 말을 걸고 주인이 대답한다
   const cast = useMemo(() => room && me && me.id !== room.profile.id
     ? [{ id: 'me', hair: me.hair, outfit: me.outfit, acc: accOf(me.picks) }, { id: 'host', hair: room.profile.hair, outfit: room.profile.outfit, acc: accOf(room.profile.picks) }] : undefined, [room, me]);
   const theme = world?.theme;
-  const lines = useMemo(() => room ? makeLines(room.entries, mine, { scene: theme ? { attic: '바다', space: '우주', manga: '도시', study: '숲', aqua: '바닷속', forest: '숲', snow: '눈밭', island: '바다' }[theme] : undefined, open: !!theme && ['aqua', 'forest', 'snow', 'island'].includes(theme) }) : undefined, [room, mine, theme]);
+  const baseLines = useMemo(() => room ? makeLines(room.entries, mine, { scene: theme ? { attic: '바다', space: '우주', manga: '도시', study: '숲', aqua: '바닷속', forest: '숲', snow: '눈밭', island: '바다' }[theme] : undefined, open: !!theme && ['aqua', 'forest', 'snow', 'island'].includes(theme) }) : undefined, [room, mine, theme]);
+  // 이브·크리스마스엔 선물 교환 말풍선이 섞인다
+  const lines = useMemo(() => baseLines && (() => (isEve() && Math.random() < 0.6 ? [...EVE_LINES[Math.floor(Math.random() * EVE_LINES.length)]] : baseLines())), [baseLines]);
   if (err) return <p className="pad err">서재를 열지 못했어요: {err}</p>;
   if (!room || !state) return <Splash label="일촌 서재를 여는 중" />;
   const has = (e: LibraryEntry) => mine.some((m) => m.isbn === e.isbn);
@@ -78,8 +88,10 @@ function FriendRoom() {
         {rel === 'received' && <button className="chip" aria-pressed onClick={() => relAct(() => repo.ilchonAccept(id), '일촌이 되었어요')}>일촌 수락</button>}
         {world && <span className="lv">Lv.{world.li + 1}</span>}
       </header>
-      <RoomCanvas state={state} cast={cast} lines={lines} onWorld={(w) => setWorld(w)}
-        onPick={(h) => { if (h.book) setPick(room.entries.find((e) => e.id === h.book!.id) ?? null); }} />
+      <RoomCanvas state={state} overlay={<CarolButton stage={state.tree?.stage ?? 0} />} cast={cast} lines={lines} onWorld={(w) => setWorld(w)}
+        onPick={(h) => { if (h.tree) setTreeOpen(true); else if (h.book) setPick(room.entries.find((e) => e.id === h.book!.id) ?? null); }} />
+      {rel === 'ilchon' && me && me.id !== room.profile.id && <GiftCard host={id} hostName={room.profile.roomName} say={say} onGiven={loadGifts} />}
+      {treeOpen && tree && <TreeSheet orn={tree} owner={room.profile.roomName} onClose={() => setTreeOpen(false)} />}
       <FriendStats room={room} mine={mine} books={books} world={world} now={now} onPick={setPick} self={me?.id === room.profile.id} rel={rel} />
       {pick && (
         <div className="sheetbg" onClick={() => setPick(null)}>

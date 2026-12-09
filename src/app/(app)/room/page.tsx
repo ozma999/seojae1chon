@@ -20,9 +20,11 @@ import { EventBanner } from '@/components/events/EventBanner';
 import { DEFAULT_ROOM_NAME } from '@/lib/room/names';
 import { newlyUnlocked, unlockedCount, type PlantsData } from '@/lib/room/garden';
 import { Splash } from '@/components/Splash';
+import { CarolButton } from '@/components/season/CarolButton';
 import { TreeCard } from '@/components/season/TreeCard';
 import { SEASON_EVENT, seasonRepo } from '@/lib/data/season';
-import { freshMessage, treeOf, type Ornament } from '@/lib/room/season';
+import { freshMessage, mergeTree, treeOf, type Ornament } from '@/lib/room/season';
+import { TreeSheet } from '@/components/season/TreeSheet';
 
 const TODS: Tod[] = ['새벽', '낮', '노을', '밤'];
 
@@ -44,6 +46,12 @@ export default function RoomPage() {
     window.addEventListener(SEASON_EVENT, on);
     return () => { alive = false; window.removeEventListener(SEASON_EVENT, on); };
   }, [ready, say]);
+  // 일촌이 달아 준 오너먼트도 내 트리에
+  const [gifts, setGifts] = useState<Ornament[] | null>(null);
+  const pid = profile?.id;
+  useEffect(() => { if (pid) seasonRepo().gifts(pid).then(setGifts, () => setGifts([])); }, [pid]);
+  const tree = useMemo(() => mergeTree(orn, gifts), [orn, gifts]);
+  const [treeOpen, setTreeOpen] = useState(false);
   // 이름이 기본값이면 한 번만 묻는다(닫으면 이 기기에선 다시 안 물음)
   const [askName, setAskName] = useState(false);
   useEffect(() => {
@@ -54,8 +62,8 @@ export default function RoomPage() {
   const autoT = now ? autoTod(now) : '낮';
   const state: RoomState | null = useMemo(() => profile && {
     books: roomBooks, itemsOff: profile.itemsOff, hair: profile.hair, outfit: profile.outfit, theme: pickedTheme(profile.picks), tod: tod ?? autoT, picks: profile.picks,
-    tree: treeOf(orn, profile.picks),
-  }, [profile, roomBooks, tod, autoT, orn]);
+    tree: treeOf(tree, profile.picks),
+  }, [profile, roomBooks, tod, autoT, tree]);
 
   // 새 아이템·방 확장 알림
   const prev = useRef<{ n: number; li: number } | null>(null);
@@ -89,8 +97,8 @@ export default function RoomPage() {
         </div>
         {world && <span className="lv">Lv.{world.li + 1} {world.level.name}</span>}
       </header>
-      <RoomCanvas state={state} onWorld={(w, r) => { setWorld(w); setArt(r.art); setPlants(r.plants); }}
-        onPick={(h) => { if (h.book) setPick(entries.find((e) => e.id === h.book!.id) ?? null); else if (h.empty) say('책을 눌러 \'자랑 책장에 꽂기\'를 고르면 여기에 표지가 보여요'); }} />
+      <RoomCanvas state={state} overlay={<CarolButton stage={state.tree?.stage ?? 0} />} onWorld={(w, r) => { setWorld(w); setArt(r.art); setPlants(r.plants); }}
+        onPick={(h) => { if (h.tree) setTreeOpen(true); else if (h.book) setPick(entries.find((e) => e.id === h.book!.id) ?? null); else if (h.empty) say('책을 눌러 \'자랑 책장에 꽂기\'를 고르면 여기에 표지가 보여요'); }} />
       <nav className="roomacts" aria-label="서재 바로가기">
         <Link href="/shelf#search">내 책 찾기</Link>
         <Link href="/ilchon">서재산책</Link>
@@ -98,7 +106,7 @@ export default function RoomPage() {
       <EventBanner />
       <section className="pad">
         <Onboarding />
-        <TreeCard orn={orn} picks={profile!.picks} onPick={(patch) => updateProfile({ picks: { ...profile!.picks, ...patch } }).then(
+        <TreeCard orn={tree} picks={profile!.picks} onPick={(patch) => updateProfile({ picks: { ...profile!.picks, ...patch } }).then(
           () => say(Object.values(patch)[0] === 'off' ? '트리를 치웠어요. 내년에 또 만나요 🎄' : '트리를 조금 더 둘게요'), (e) => say((e as Error).message))} />
         <div className="tally">
           <p className="count"><b>{n.toLocaleString()}</b>권</p>
@@ -142,6 +150,7 @@ export default function RoomPage() {
       </section>
       {askName && <NameSheet onClose={closeName} onSave={(name) => updateProfile({ roomName: name }).then(() => { closeName(); say(`'${name}'(으)로 이름을 지었어요`); }, (e) => say((e as Error).message))} />}
       {pick && world && <BookSheet entry={pick} onClose={() => setPick(null)} />}
+      {treeOpen && tree && <TreeSheet orn={tree} owner={profile!.roomName} onClose={() => setTreeOpen(false)} />}
     </div>
   );
 }

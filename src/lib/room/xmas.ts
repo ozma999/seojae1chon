@@ -183,3 +183,53 @@ export function drawAcc(x: CanvasRenderingContext2D, w: number, h: number, kind:
   x.fillStyle = AC.O;
   for (const [X, Y] of out) x.fillRect(X, Y, 1, 1);
 }
+
+// ---------- 창이 가려진 방의 시즌 장식 ----------
+/** 천장 아래 가랜드(초록 장식 줄 + 꼬마전구). 고리마다 살짝 늘어진다. 전구 자리를 돌려준다(밤에 빛남) */
+export function drawGarland(x: CanvasRenderingContext2D, gy: number, x0: number, x1: number): XY[] {
+  const bulbs: XY[] = [], span = 44, sag = 4;
+  const yAt = (px: number) => { const t = ((px - x0) % span) / span; return Math.round(gy + sag * (1 - (t * 2 - 1) ** 2)); };
+  for (let px = x0; px <= x1; px++) {
+    const y = yAt(px);
+    x.fillStyle = '#3a6e44'; x.fillRect(px, y, 1, 2);
+    x.fillStyle = (px * 7) % 5 === 0 ? '#9cc864' : '#5a9e5a'; x.fillRect(px, y + 1, 1, 1);
+    if ((px - x0) % span === 0) { x.fillStyle = '#cc4a3c'; x.fillRect(px - 1, y - 1, 3, 2); x.fillStyle = '#96322c'; x.fillRect(px, y + 1, 1, 2); }   // 고리마다 작은 리본
+    if ((px - x0) % 7 === 3) { x.fillStyle = '#1b1626'; x.fillRect(px, y + 2, 1, 1); bulbs.push([px, y + 3]); }
+  }
+  return bulbs;
+}
+const WREATH = [
+  '....OOOOO....',
+  '..OOgGgGgOO..',
+  '.OgGrgGgGgGO.',
+  '.OGgOOOOOgrO.',
+  'OgGO.....OGgO',
+  'OGrO.....OgGO',
+  'OgGO.....OGrO',
+  'OGgO.....OgGO',
+  '.OgGO...OGgO.',
+  '.OGgrOOOgGgO.',
+  '..OOgRrRgOO..',
+  '....RrOrR....',
+  '...RO...OR...',
+];
+const WREATH_C: Record<string, string> = { O: '#1b1626', g: '#5a9e5a', G: '#3a6e44', r: '#cc4a3c', R: '#96322c' };
+/** 벽에 거는 리스(가운데 = cx, cy) */
+export function drawWreath(x: CanvasRenderingContext2D, cx: number, cy: number) {
+  WREATH.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const c = WREATH_C[row[i]]; if (c) { x.fillStyle = c; x.fillRect(cx - 6 + i, cy - 6 + j, 1, 1); } } });
+}
+/** 창 유리 가장자리 성에(보이는 유리에만). 모서리일수록 짙다 */
+export function drawFrost(ctx: CanvasRenderingContext2D, s: number, g: Glass) {
+  const on = (x: number, y: number) => g.mask[y * g.W + x] === 1;
+  for (const w of g.wins) {
+    for (let y = w.y; y < w.y + w.h; y++)
+      for (let x = w.x; x < w.x + w.w; x++) {
+        if (!on(x, y)) continue;
+        const d = Math.min(x - w.x, w.x + w.w - 1 - x, y - w.y, w.y + w.h - 1 - y), corner = Math.min(x - w.x, w.x + w.w - 1 - x) + Math.min(y - w.y, w.y + w.h - 1 - y);
+        const k = (x * 13 + y * 7) % 5;
+        if (d === 0 || (d === 1 && k < 3) || (d === 2 && k === 0) || (corner < 6 && k < 2)) {
+          ctx.fillStyle = d === 0 ? 'rgba(246,242,232,0.75)' : 'rgba(196,232,248,0.6)'; ctx.fillRect(x * s, y * s, s, s);
+        }
+      }
+  }
+}
