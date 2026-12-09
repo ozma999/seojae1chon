@@ -311,7 +311,7 @@ export function createRenderer(la: LoadedArt) {
       const vis = wx.getImageData(0, 0, L.W, L.H).data;
       let seen = 0;
       for (let i = 3; i < vis.length; i += 4) if (vis[i]) seen++;
-      blocked = !total || seen / total < BLOCKED_BELOW || (typeof window !== 'undefined' && (window as { __xmasBlocked?: boolean }).__xmasBlocked === true);
+      blocked = !total || seen / total < BLOCKED_BELOW;
       if (blocked) {
         // 가랜드: 가장 큰 창 위 천장 선(위에서부터 내려오다 창 아래 벽 색을 처음 만나는 줄)
         const big = L.win.map((w, i) => ({ w, im: winImgs[i].im })).sort((a, b) => b.im.width * b.im.height - a.im.width * a.im.height)[0];
@@ -326,7 +326,11 @@ export function createRenderer(la: LoadedArt) {
         }
         bulbs = drawGarland(x, gy, Math.round(L.W * 0.05), Math.round(L.W * 0.95));
         // 리스: 식물이 없는 평평한 벽 자리
-        const wallSlot = plants ? levelSlots(plants, li).find((sl) => sl.kind === 'wall' && !garden.some((g) => g.slot.key === sl.key)) : null;
+        // (벽 물건 — 창가 쿠션·액자 등 — 과 겹치는 자리는 건너뛴다)
+        const wi = ctx2d(canvas(L.W, L.H));
+        wallItems.forEach((it) => wi.drawImage(img(it.img), it.x, it.y));
+        const clear = (sx: number, sy: number) => { const a = wi.getImageData(sx - 7, sy - 15, 15, 15).data; for (let i = 3; i < a.length; i += 4) if (a[i]) return false; return true; };
+        const wallSlot = plants ? levelSlots(plants, li).find((sl) => sl.kind === 'wall' && !garden.some((g) => g.slot.key === sl.key) && clear(sl.x, sl.y)) : null;
         if (wallSlot) drawWreath(x, wallSlot.x, wallSlot.y - 8);
       }
     }

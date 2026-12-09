@@ -30,7 +30,7 @@ export const SONGS: Song[] = [
 const SEMI: Record<string, number> = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
 const freq = (p: string) => { const m = /^([A-G])(#?)(\d)$/.exec(p)!; return 440 * 2 ** ((SEMI[m[1]] + (m[2] ? 1 : 0) + (+m[3] - 4) * 12) / 12); };
 
-export interface CarolPlayer { stop: () => void; song: () => string }
+export interface CarolPlayer { stop: () => void; song: () => string; /** 종소리 겹치기를 켜고 끈다(새 소리 상자를 만들지 않음) */ setBell: (on: boolean) => void }
 /**
  * 오르골 재생(곡을 차례로 돌며 반복). bell = 종소리 겹치기(큰 트리), onSong = 곡이 바뀔 때.
  * 0.1초마다 앞으로 1초 분량을 미리 예약하는 방식이라 화면이 바빠도 박자가 밀리지 않는다.
@@ -38,6 +38,8 @@ export interface CarolPlayer { stop: () => void; song: () => string }
 export function playCarols(opts: { bell: boolean; volume?: number; onSong?: (name: string) => void }): CarolPlayer {
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ac = new Ctx(), master = ac.createGain();
+  void ac.resume();   // 누른 순간(사용자 동작) 안에서 깨워 둔다(iOS Safari는 멈춘 채로 시작할 수 있다)
+  let bell = opts.bell;
   master.gain.value = opts.volume ?? 0.16; master.connect(ac.destination);
   const tone = (f: number, at: number, len: number, vol: number) => {
     for (const [mul, v, dec] of [[1, 1, 1.2], [2, .28, .35], [4, .08, .15]] as const) {
@@ -56,7 +58,7 @@ export function playCarols(opts: { bell: boolean; volume?: number; onSong?: (nam
       const s = SONGS[si], [p, beats] = s.notes[ni], sec = (60 / s.bpm) * beats;
       if (p !== 'R') {
         tone(freq(p), t, sec, 0.9);
-        if (opts.bell && beats >= 1) tone(freq(p) * 2, t + 0.01, sec, 0.22);
+        if (bell && beats >= 1) tone(freq(p) * 2, t + 0.01, sec, 0.22);
       }
       t += sec; ni++;
       if (ni >= s.notes.length) { ni = 0; si = (si + 1) % SONGS.length; t += 1.6; const nx = SONGS[si].name; window.setTimeout(() => alive && opts.onSong?.(nx), Math.max(0, (t - ac.currentTime) * 1000)); }
@@ -65,5 +67,6 @@ export function playCarols(opts: { bell: boolean; volume?: number; onSong?: (nam
   return {
     stop: () => { alive = false; clearInterval(id); master.gain.setTargetAtTime(0, ac.currentTime, 0.08); window.setTimeout(() => ac.close(), 400); },
     song: () => SONGS[si].name,
+    setBell: (on) => { bell = on; },
   };
 }

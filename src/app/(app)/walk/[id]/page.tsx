@@ -41,6 +41,8 @@ function FriendRoom() {
   const visited = useRef(false);
   const now = useClock();
   const [orn, setOrn] = useState<Ornament[] | null>(null);
+  const meId = useRef<string | null>(null);
+  useEffect(() => { meId.current = me?.id ?? null; }, [me?.id]);
   const [gifts, setGifts] = useState<Ornament[] | null>(null);
   const [treeOpen, setTreeOpen] = useState(false);
   const loadGifts = () => seasonRepo().gifts(id).then(setGifts, () => setGifts([]));
@@ -51,7 +53,8 @@ function FriendRoom() {
     seasonRepo().of(id).then(setOrn, () => setOrn([]));
     loadGifts();
     // 일촌 서재에 놀러 오면 '일촌 서재 놀러 가기' 오너먼트(내 서재가 아닐 때)
-    if (!visited.current) { visited.current = true; repo.visit(id).then(() => { if (me && me.id !== id) seasonPing(say); }, () => {}); }
+    // (내 정보가 아직 안 왔어도 핑 — 내 서재면 서버가 방문을 남기지 않아 오너먼트도 없다)
+    if (!visited.current) { visited.current = true; repo.visit(id).then(() => { if (meId.current !== id) seasonPing(say); }, () => {}); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, id]);
   const relAct = async (fn: () => Promise<unknown>, ok: string) => {

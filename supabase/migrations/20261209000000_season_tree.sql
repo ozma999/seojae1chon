@@ -4,8 +4,11 @@
 --  · 누구나 읽을 수 있다(일촌 서재에 가면 그 사람 트리가 보인다). 직접 쓰기·고치기는 못 한다
 --  · 1월에는 더 받지 않고 지난 12월 것을 돌려준다(트리 치우기는 앱이 profiles.picks에 기억)
 
--- 공감에는 시각이 없었다: 오늘 공감했는지 알려고 추가(기존 행은 지금 시각)
-alter table public.event_reacts add column if not exists created_at timestamptz not null default now();
+-- 공감에는 시각이 없었다: 오늘 공감했는지 알려고 추가. 기존 공감은 '오래전'으로 채운다
+-- (지금 시각으로 채우면 마이그레이션한 날 예전 공감이 모두 '오늘 한 일'로 세어진다)
+alter table public.event_reacts add column if not exists created_at timestamptz;
+update public.event_reacts set created_at = '2000-01-01' where created_at is null;
+alter table public.event_reacts alter column created_at set default now(), alter column created_at set not null;
 
 create table if not exists public.season_ornaments (
   user_id    uuid not null references public.profiles (id) on delete cascade,

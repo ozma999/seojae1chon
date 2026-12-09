@@ -8,12 +8,8 @@ export function CarolButton({ stage }: { stage: number }) {
   const p = useRef<CarolPlayer | null>(null);
   const [song, setSong] = useState<string | null>(null);
   useEffect(() => () => { p.current?.stop(); p.current = null; }, []);
-  // 트리 단계가 바뀌면(종소리 켜짐) 다시 시작
-  useEffect(() => {
-    if (!p.current) return;
-    p.current.stop();
-    p.current = playCarols({ bell: stage >= 2, onSong: setSong });
-  }, [stage]);
+  // 트리 단계가 바뀌면 종소리만 켜고 끈다(다시 시작하면 사용자 동작 밖이라 소리가 안 날 수 있다)
+  useEffect(() => { p.current?.setBell(stage >= 2); }, [stage]);
   if (!seasonNow()) return null;
   const toggle = () => {
     if (p.current) { p.current.stop(); p.current = null; setSong(null); return; }

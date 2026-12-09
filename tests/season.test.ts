@@ -81,3 +81,10 @@ describe('일촌 선물·트리 목록·이브', () => {
     expect(isEve(new Date('2026-12-23T15:30:00Z'))).toBe(true);   // 서울 24일 0시 30분
   });
 });
+
+describe('재검증', () => {
+  it('오너먼트가 없으면 12월에도 트리 없음(받기 실패·마이그레이션 전)', () => {
+    expect(treeOf([], {}, kst('2026-12-10T10:00:00'))).toBeNull();
+    expect(treeOf(orn(2), {}, kst('2026-12-10T10:00:00'))?.stage).toBe(0);
+  });
+});

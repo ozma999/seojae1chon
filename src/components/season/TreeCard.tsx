@@ -53,7 +53,7 @@ export function TreeCard({ orn, picks, onPick }: {
     return () => { alive = false; };
   }, [er]);
   const s = seasonNow();
-  if (!s || !orn) return null;
+  if (!s || !orn?.length) return null;
   const n = orn.length, stage = stageOf(n), nx = nextStage(n);
   if (s.phase === 'after') {
     const ck = clearKey(s.year), v = picks?.[ck];

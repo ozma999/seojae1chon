@@ -2,6 +2,11 @@
 --  · 12월에, 일촌에게만, 하루 한 번(누구에게든 한 개). 받은 사람 트리에 달리고 단계 계산에도 들어간다
 --  · 누가 달아 줬는지 트리에 이름이 남는다(누구나 읽기). 쓰기는 season_gift()로만
 
+-- 앞 마이그레이션의 첫 판은 기존 공감을 실행 시각으로 채웠다: 그 판을 이미 돌렸다면 그 한 시각에 몰린 행을 '오래전'으로 되돌린다
+update public.event_reacts set created_at = '2000-01-01'
+where created_at = (select created_at from public.event_reacts where created_at > '2026-12-01 00:00+09'
+                    group by created_at having count(*) > 1 order by count(*) desc limit 1);
+
 create table if not exists public.season_gifts (
   id         bigserial primary key,
   giver      uuid not null default auth.uid() references public.profiles (id) on delete cascade,

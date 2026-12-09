@@ -83,8 +83,9 @@ export const todayDone = (orn: Ornament[], today: string) =>
 export interface TreeState { kinds: OrnKind[]; stage: number; gifts: number }
 export function treeOf(orn: Ornament[] | null | undefined, picks: Record<string, string | number> | undefined, d: Date = new Date()): TreeState | null {
   const s = seasonNow(d);
-  if (!s || !orn) return null;
-  if (s.phase === 'after' && (picks?.[clearKey(s.year)] === 'off' || !orn.length)) return null;   // 12월에 안 들른 사람은 1월에 트리 없음
+  // 오너먼트가 없으면 트리도 없다(12월엔 처음 열면 시작 선물 2개가 오므로, 비어 있으면 아직 못 받았거나 1월에 12월 기록이 없는 것)
+  if (!s || !orn?.length) return null;
+  if (s.phase === 'after' && picks?.[clearKey(s.year)] === 'off') return null;
   return { kinds: orn.map((o) => o.kind), stage: stageOf(orn.length), gifts: giftsOf(orn.length) };
 }
 /** 1월 치우기 선택을 기억하는 picks 키: 'off' = 치움, 'keep' = 그대로 둠(첫 토요일까지) */
