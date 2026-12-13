@@ -3,9 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '@/components/LibraryProvider';
 import { getRenderer, type Renderer } from '@/components/RoomCanvas';
 import { Garden } from '@/components/Garden';
-import { HAIR_TH, OUTFIT_TH, THEME_KEYS, pickLevel, pickedTheme, pickedVar, themePicks } from '@/lib/room/logic';
-import { treeSlot } from '@/lib/room/render';
-import { levelSlots, parseGarden, placeGarden } from '@/lib/room/garden';
+import { HAIR_TH, OUTFIT_TH, THEME_KEYS, pickedTheme, pickedVar, themePicks } from '@/lib/room/logic';
 import { ACCS, seasonNow, type AccKind } from '@/lib/room/season';
 import { ACC_PAD, drawAcc } from '@/lib/room/xmas';
 import type { ItemId } from '@/lib/room/types';
@@ -140,18 +138,14 @@ function AvatarBtn({ r, hair, outfit, label, on, locked, onClick, acc }: {
 
 /** 12월~1월 첫 토요일: 캐릭터 시즌 소품 + 트리 자리 */
 function XmasDeco({ r }: { r: Renderer }) {
-  const { profile, roomBooks, updateProfile, say } = useLibrary();
+  const { profile, updateProfile, say } = useLibrary();
   if (!profile) return null;
   const save = (picks: Record<string, string | number>, msg: string) => updateProfile({ picks: { ...profile.picks, ...picks } }).then(() => say(msg), (e: Error) => say(e.message));
   const cur = (profile.picks?.acc as AccKind | undefined) || null;
-  const li = pickLevel(r.art, roomBooks).li, g = parseGarden(profile.picks);
-  const floor = r.plants ? levelSlots(r.plants, li).filter((x) => x.kind === 'floor') : [];
-  const ts = treeSlot(r.plants, li, profile.picks, g, r.art.levels[li].W);
-  const planted = new Set(r.plants ? placeGarden(r.plants, li, g).map((d) => d.slot.key) : []);
   return (
     <>
       <h2 className="sub" id="xmas">🎄 크리스마스 꾸미기</h2>
-      <p className="small muted">시즌 소품과 트리는 1월 첫 토요일까지 보여요. 일촌이 놀러 와도 그대로 보여요.</p>
+      <p className="small muted">시즌 소품과 트리는 1월 첫 토요일까지 보여요. 일촌이 놀러 와도 그대로 보여요. 이벤트 동안 트리는 방 가운데에 서요.</p>
       <div className="chars accs" role="group" aria-label="시즌 소품">
         <AvatarBtn r={r} hair={profile.hair} outfit={profile.outfit} label="없음" on={!cur} locked={false} acc={null} onClick={() => save({ acc: '' }, '소품을 벗었어요')} />
         {ACCS.map((a) => (
@@ -159,18 +153,6 @@ function XmasDeco({ r }: { r: Renderer }) {
             onClick={() => save({ acc: a.id }, `${a.name}를 썼어요`)} />
         ))}
       </div>
-      {floor.length > 1 && ts && (
-        <>
-          <p className="small" style={{ margin: '12px 0 0' }}>트리 자리 <small className="muted">(식물이 있던 자리면 시즌 동안 식물이 잠시 쉬어요)</small></p>
-          <div className="chiprow" role="group" aria-label="트리 자리">
-            {floor.map((x, i) => (
-              <button key={x.key} className="chip" aria-pressed={x.key === ts.key} onClick={() => save({ tree: x.key }, '트리를 옮겼어요')}>
-                {x.x < (r.art.levels[li].W / 3) ? '왼쪽' : x.x > (r.art.levels[li].W * 2 / 3) ? '오른쪽' : '가운데'} {i + 1}{planted.has(x.key) ? ' · 식물' : ''}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
     </>
   );
 }

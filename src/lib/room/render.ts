@@ -4,7 +4,7 @@ import type { ArtLevel, ArtManifest, ItemId, RoomBook, RoomState, ThemeKey, Tod 
 import { autoTheme, bragList, itemOn, pickLevel, pickedVar, themePicks, type Placed } from './logic';
 import { autoTod } from './time';
 import { EBOOK_MARK } from './look';
-import { levelSlots, parseGarden, placeGarden, type GardenEntry, type PlantsData } from './garden';
+import { levelSlots, parseGarden, placeGarden, type PlantsData } from './garden';
 import { kstDay, seasonNow, type AccKind } from './season';
 import { ACC_PAD, buildTree, drawAcc, drawFrost, drawGarland, drawTreeLights, drawWreath, windowFx, type Glass, type XmasData } from './xmas';
 
@@ -165,18 +165,14 @@ export interface World {
 }
 /** 창 유리의 40% 넘게 가려지면 창 대신 방 안을 꾸민다 */
 export const BLOCKED_BELOW = 0.4;
-/** 트리를 놓을 바닥 자리: 꾸미기에서 고른 자리(picks.tree) → 식물이 없는 큰 자리 → 아무 빈자리 → 첫 자리 */
-export function treeSlot(plants: PlantsData | null, li: number, picks: RoomState['picks'], garden: GardenEntry[], roomW = 0) {
-  if (!plants) return null;
-  const floor = levelSlots(plants, li).filter((x) => x.kind === 'floor');
-  if (!floor.length) return null;
-  const chosen = floor.find((x) => x.key === picks?.tree);
-  if (chosen) return chosen;
-  const used = new Set(placeGarden(plants, li, garden).map((g) => g.slot.key));
-  // 방 가장자리에서 잘리지 않는 자리 먼저(가장 큰 트리 + 선물 폭 약 30px)
-  const fitsIn = (x: { x: number }) => !roomW || (x.x >= 30 && x.x <= roomW - 30);
-  const order = [...floor].sort((a, b) => Number(fitsIn(b)) - Number(fitsIn(a)) || Number(b.size === 'L') - Number(a.size === 'L'));
-  return order.find((x) => !used.has(x.key)) ?? order[0];
+/**
+ * 크리스마스 트리 자리: 이벤트 기간에는 방 가운데에 고정한다.
+ * (예전처럼 식물 자리에 세우면 벽 쪽 자리라 책이 늘어 스탠드·소파가 생기면 그 뒤로 숨었다)
+ * x = 방 가운데, y = 걷는 바닥 맨 뒤에서 캐릭터 시작 자리까지의 45% — 창 아래, 러그 앞쪽 가구들 사이의 빈 바닥
+ */
+export function treeSpot(L: ArtLevel) {
+  const ys = L.walk?.poly.map((p) => p[1]) ?? [], back = ys.length ? Math.min(...ys) : Math.round(L.H * 0.7);
+  return { key: 'center', x: Math.round(L.W / 2), y: Math.round(back + (L.foot[1] - back) * 0.45) };
 }
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const ctx2d = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!;
@@ -190,12 +186,8 @@ export function createRenderer(la: LoadedArt) {
   ];
   /** 뚫린 방(벽이 없는 스타일)에선 벽에 거는 물건(액자·창 커튼)을 걸 데가 없다 */
   const WALL_ONLY = new Set<ItemId>(['deco', 'valance']);
-  /** 심은 식물(트리가 선 자리의 식물은 시즌 동안 쉰다 — 저장은 그대로) */
-  const gardenOf = (li: number, st: RoomState) => {
-    if (!plants) return [];
-    const g = parseGarden(st.picks), ts = st.tree && la.xmas ? treeSlot(plants, li, st.picks, g, art.levels[li].W) : null;
-    return placeGarden(plants, li, ts ? g.filter((e) => e.s !== ts.key) : g);
-  };
+  /** 심은 식물(트리는 방 가운데라 식물 자리와 겹치지 않는다) */
+  const gardenOf = (li: number, st: RoomState) => (plants ? placeGarden(plants, li, parseGarden(st.picks)) : []);
   /** 이 상태의 방을 그리는 데 필요한 그림을 받아 둔다(renderWorld 전에 부른다) */
   async function prepare(st: RoomState) {
     const { li } = pickLevel(art, st.books), L = art.levels[li];
@@ -256,7 +248,7 @@ export function createRenderer(la: LoadedArt) {
     });
     const lights = L.lights.filter((l) => on(l.id) && (!l.shape || l.shape === pickedVar(art, l.id, pk)?.[0]));
     // 크리스마스 트리는 밤에 작은 조명처럼 둘레를 밝힌다(창이 가려진 방도 반짝이게)
-    const ts = st.tree && la.xmas ? treeSlot(plants, li, st.picks, parseGarden(st.picks), L.W) : null;
+    const ts = st.tree && la.xmas ? treeSpot(L) : null;
     if (st.tree && la.xmas && ts) {
       const th = la.xmas.stages[st.tree.stage].h;
       lights.push({ id: 'lamp', x: ts.x, y: Math.round(ts.y - th * 0.45), rx: Math.round(14 + th * 0.55), ry: Math.round(10 + th * 0.4) });

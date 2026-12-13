@@ -134,7 +134,9 @@ export function RoomCanvas({ state, onWorld, onPick, cast, lines, overlay }: {
         const floor = { W: L.W, H: L.H, poly: L.walk.poly, blocks: world.blocks, poi: world.poi };
         const key = (m: CastMember) => `${m.id}:${world.li}:${L.W}`;
         const remembered = members.every((m) => lastPos.has(key(m)));
-        const starts = members.map((m, i) => lastPos.get(key(m)) ? { id: m.id, ...lastPos.get(key(m))! } : { id: m.id, x: L.foot[0] + (i ? 30 : 0), y: L.foot[1] + (i ? 6 : 0) });
+        // 크리스마스 트리가 방 가운데에 서 있으면 시작 자리를 옆으로 비켜 트리를 가리지 않는다
+        const side = world.tree && Math.abs(L.foot[0] - L.W / 2) < 36 ? 44 : 0;
+        const starts = members.map((m, i) => lastPos.get(key(m)) ? { id: m.id, ...lastPos.get(key(m))! } : { id: m.id, x: L.foot[0] + side + (i ? 30 : 0), y: L.foot[1] + (i ? 6 : 0) });
         sim = new Sim(floor, starts, { lines: () => linesRef.current?.() ?? [], startIdle: remembered ? 1 : 5 });
         simKeys = members.map(key);
         raf = requestAnimationFrame(tick);
