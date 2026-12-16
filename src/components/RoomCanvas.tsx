@@ -6,8 +6,21 @@ import { Sim, frameOf } from '@/lib/room/actors';
 import { accOf, type AccKind } from '@/lib/room/season';
 
 let artPromise: ReturnType<typeof loadArt> | null = null;
-export const getRenderer = async () => createRenderer(await (artPromise ??= loadArt()));
+let rendererP: Promise<ReturnType<typeof createRenderer>> | null = null;
+/** 한 번 만든 렌더러는 화면을 옮겨도 그대로(두 번째부터는 기다리지 않는다) */
+let rendererNow: ReturnType<typeof createRenderer> | null = null;
+export const getRenderer = () => (rendererP ??= (async () => (rendererNow = createRenderer(await (artPromise ??= loadArt()))))());
 export type Renderer = Awaited<ReturnType<typeof getRenderer>>;
+
+/** 그린 방은 상태가 같으면 다시 쓴다(서재 ↔ 책장 ↔ 꾸미기를 오갈 때 바로 보인다) */
+const worldMemo = new Map<string, World>();
+function stateKey(st: RoomState) {
+  let h = 0;
+  for (const b of st.books) { const s = b.id + (b.bragAt ?? '') + b.look.c1 + b.genre; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; }
+  return [st.books.length, h, st.itemsOff.join(), st.hair, st.outfit, st.theme, st.tod, JSON.stringify(st.picks ?? {}), st.tree ? `${st.tree.stage}:${st.tree.kinds.length}:${st.tree.gifts}:${st.tree.kinds.join('')}` : ''].join('|');
+}
+/** 방 그림 미리 보기: 지난번에 그린 방을 기기에 작게 두고, 앱을 다시 열면 그림이 준비되는 동안 먼저 보여 준다 */
+const SNAP = (k: string) => `seojae-snap-${k}`;
 
 // ---- 걸어 다니는 캐릭터 시트(조합마다 한 장, 필요한 것만 불러온다) ----
 interface ActorIndex { w: number; h: number; frames: Record<string, [number, number]>; sheets: string[][] }
@@ -31,8 +44,10 @@ const lastPos = new Map<string, { x: number; y: number }>();
  * 방 그림. 캐릭터는 처음 몇 초 가만히 있다가 방 안을 돌아다닌다(소파에 앉기, 창문·화분·책장 바라보기).
  * cast가 두 명이면(일촌 방문) 가끔 서로 다가가 말풍선을 주고받는다. '동작 줄이기'를 켠 기기는 가만히 서 있다.
  */
-export function RoomCanvas({ state, onWorld, onPick, cast, lines, overlay }: {
+export function RoomCanvas({ state, onWorld, onPick, cast, lines, overlay, snapshot }: {
   state: RoomState;
+  /** 미리 보기 저장 이름(예: 'me'). 주면 앱을 다시 열 때 지난번 방 그림을 먼저 보여 준다 */
+  snapshot?: string;
   /** 방 그림 위에 얹는 버튼 등(예: 캐롤) */
   overlay?: React.ReactNode;
   onWorld?: (w: World, r: Renderer) => void;
@@ -42,18 +57,41 @@ export function RoomCanvas({ state, onWorld, onPick, cast, lines, overlay }: {
   lines?: () => string[];
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [r, setR] = useState<Renderer | null>(null);
+  const [r, setR] = useState<Renderer | null>(rendererNow);
   const [err, setErr] = useState<string | null>(null);
   const [bubbles, setBubbles] = useState<{ id: string; text: string; x: number; y: number; tail: number }[]>([]);
-  useEffect(() => { getRenderer().then(setR, (e) => setErr(String(e))); }, []);
-  // 필요한 그림을 받은 뒤 방을 그린다(상태가 바뀌는 동안 늦게 온 결과는 버린다)
-  const [world, setWorld] = useState<World | null>(null);
+  useEffect(() => { if (!r) getRenderer().then(setR, (e) => setErr(String(e))); }, [r]);
+  // 필요한 그림을 받은 뒤 방을 그린다(상태가 바뀌는 동안 늦게 온 결과는 버린다). 같은 상태로 그린 적 있으면 바로
+  const key = stateKey(state);
+  const [drawn, setWorld] = useState<World | null>(null);
+  const world = (r && worldMemo.get(key)) || drawn;
   useEffect(() => {
-    if (!r) return;
+    if (!r || worldMemo.has(key)) return;
     let alive = true;
-    r.prepare(state).then(() => { if (alive) setWorld(r.renderWorld(state)); }, (e) => alive && setErr(String(e)));
+    r.prepare(state).then(() => {
+      if (!alive) return;
+      const w = r.renderWorld(state);
+      worldMemo.set(key, w);
+      if (worldMemo.size > 8) worldMemo.delete(worldMemo.keys().next().value!);
+      setWorld(w);
+    }, (e) => alive && setErr(String(e)));
     return () => { alive = false; };
-  }, [r, state]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r, key]);
+  // 미리 보기: 처음 그리기 전엔 지난번 그림, 그린 뒤 잠시 있다가 지금 그림을 작게 저장
+  const [snap] = useState<string | null>(() => { try { return snapshot && !worldMemo.get(key) ? localStorage.getItem(SNAP(snapshot)) : null; } catch { return null; } });
+  useEffect(() => {
+    if (!snapshot || !world || !ref.current) return;
+    const t = setTimeout(() => {
+      const cv = ref.current;
+      if (!cv || !cv.width) return;
+      const w = Math.min(cv.width, 480), h = Math.round(cv.height * (w / cv.width)), s = document.createElement('canvas');
+      s.width = w; s.height = h;
+      s.getContext('2d')!.drawImage(cv, 0, 0, w, h);
+      try { localStorage.setItem(SNAP(snapshot), s.toDataURL('image/webp', 0.82)); } catch { /* 공간 부족이면 생략 */ }
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [snapshot, world]);
   useEffect(() => {
     if (r && world) onWorld?.(world, r);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,11 +200,15 @@ export function RoomCanvas({ state, onWorld, onPick, cast, lines, overlay }: {
   if (err) return <p className="err">방 그림을 불러오지 못했어요. {err}</p>;
   return (
     <div className="roomwrap">
-      <canvas ref={ref} onClick={click} className="room" aria-label="픽셀 서재. 책등을 누르면 책 정보가 열려요" />
+      {/* 그림이 준비되기 전엔 빈 캔버스(기본 300×150)가 자리를 차지하지 않게 숨긴다 */}
+      <canvas ref={ref} onClick={click} className="room" style={world ? undefined : { display: 'none' }} aria-label="픽셀 서재. 책등을 누르면 책 정보가 열려요" />
       {world && overlay}
       {bubbles.map((b) => <div key={b.id} className="bubble" style={{ left: b.x, top: b.y, ['--tail' as string]: `${b.tail}px` }}>{b.text}</div>)}
-      {/* eslint-disable-next-line @next/next/no-img-element -- 작은 심볼 */}
-      {!world && <div className="roomloading"><img src="/brand/symbol-v3.png" alt="" width={44} height={44} />서재를 그리는 중…</div>}
+      {!world && snap && (
+        // eslint-disable-next-line @next/next/no-img-element -- 이 기기에 둔 지난번 방 그림(data URL)
+        <img className="roomsnap" src={snap} alt="" />
+      )}
+      {!world && !snap && <div className="roomloading" aria-label="서재를 그리는 중"><span className="roomshimmer" /></div>}
     </div>
   );
 }

@@ -431,17 +431,30 @@ a.btn.primary { color: var(--pri-ink); }
 .landing .lead { margin: 0 0 10px; color: var(--muted); max-width: 30em; }
 
 /* 로딩 화면: 로고 + 점 세 개 */
-.splash { min-height: 72dvh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
-  opacity: 0; animation: splashin .35s ease-out .12s forwards; }
-.splash .splashlogo { width: 220px; height: auto; }
-.splash p { margin: 0; color: var(--muted); font: 14px var(--pixel); }
-.splash .dots i { font-style: normal; animation: splashdot 1.2s infinite; }
-.splash .dots i:nth-child(2) { animation-delay: .2s; } .splash .dots i:nth-child(3) { animation-delay: .4s; }
+.splash { min-height: 72dvh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center;
+  opacity: 0; animation: splashin .4s ease-out .15s forwards; }
+.splashmark { position: relative; width: 176px; height: 148px; }
+.splashsym { position: relative; display: block; width: 176px; height: 148px; image-rendering: pixelated; animation: splashfloat 2.8s ease-in-out infinite; }
+/* 문 안쪽 불빛: 책 지붕 아래(왼쪽 가운데)에서 따뜻하게 숨 쉰다 */
+.splashglow { position: absolute; left: 22%; top: 30%; width: 46%; height: 58%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,226,150,.85), rgba(242,196,107,.35) 55%, rgba(242,196,107,0) 100%);
+  filter: blur(6px); animation: splashglow 2.8s ease-in-out infinite; }
+.splashword { margin: 6px 0 0; font: 26px/1 var(--pixel); color: #2e1f1a; letter-spacing: .04em; }
+.splashbar { position: relative; display: block; width: 120px; height: 3px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: rgba(110,75,53,.15); }
+.splashbar i { position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 3px; background: linear-gradient(90deg, #96322c, #f2c46b); animation: splashrun 1.3s cubic-bezier(.45,.05,.55,.95) infinite; }
+.splashlabel { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 @keyframes splashin { to { opacity: 1; } }
-@keyframes splashdot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .splash { animation: none; opacity: 1; } .splash .dots i { animation: none; } }
-.roomloading { gap: 8px; align-content: center; font: 13px var(--pixel); color: var(--line); }
-.roomloading img { display: block; margin: 0 auto; opacity: .9; }
+@keyframes splashfloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes splashglow { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes splashrun { 0% { left: -40%; } 100% { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .splash { animation: none; opacity: 1; } .splashsym, .splashglow, .splashbar i { animation: none; } .splashbar i { left: 30%; } }
+.roomloading { position: relative; overflow: hidden; background: linear-gradient(180deg, #3a2a32 0%, #2e2128 62%, #4a3020 62%, #3a2618 100%); }
+/* 방 모양 바탕(벽·바닥) 위로 빛이 천천히 지나간다 — 처음 한 번 그림을 받는 동안만 */
+.roomshimmer { position: absolute; inset: 0; background: linear-gradient(100deg, rgba(255,255,255,0) 30%, rgba(255,236,190,.12) 50%, rgba(255,255,255,0) 70%);
+  transform: translateX(-100%); animation: roomshim 1.4s ease-in-out infinite; }
+@keyframes roomshim { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .roomshimmer { animation: none; } }
+.roomsnap { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: pixelated; }
 .qbox { position: relative; flex: 1; display: flex; }
 .qbox input { flex: 1; padding-right: 40px; }
 .qclear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }

@@ -25,6 +25,10 @@ import { EVE_LINES, accOf, isEve, mergeTree, treeOf, type Ornament } from '@/lib
 import { TreeSheet } from '@/components/season/TreeSheet';
 import { GiftCard } from '@/components/season/GiftCard';
 
+/** 한 번 연 일촌 서재는 기억해 두었다가 다시 오면 바로 보여 주고(뒤에서 새로 받음), 처음 여는 서재만 기다린다 */
+const roomMemo = new Map<string, { profile: Profile; entries: LibraryEntry[] }>();
+const treeMemo = new Map<string, { orn: Ornament[]; gifts: Ornament[] }>();
+
 /** 친구 서재 구경(읽기 전용). 책을 누르면 정보와 '내 서재에 추가' */
 // 친구 id는 요청 때 정해지므로 Suspense 안에서 읽는다(cacheComponents)
 export default function FriendRoomPage() {
@@ -33,24 +37,24 @@ export default function FriendRoomPage() {
 function FriendRoom() {
   const { id } = useParams<{ id: string }>();
   const { repo, entries: mine, add, say, profile: me } = useLibrary();
-  const [room, setRoom] = useState<{ profile: Profile; entries: LibraryEntry[] } | null>(null);
+  const [room, setRoom] = useState<{ profile: Profile; entries: LibraryEntry[] } | null>(() => roomMemo.get(id) ?? null);
   const [err, setErr] = useState<string | null>(null);
   const [world, setWorld] = useState<World | null>(null);
   const [pick, setPick] = useState<LibraryEntry | null>(null);
   const [rel, setRel] = useState<IlchonState | null>(null);
   const visited = useRef(false);
   const now = useClock();
-  const [orn, setOrn] = useState<Ornament[] | null>(null);
+  const [orn, setOrn] = useState<Ornament[] | null>(() => treeMemo.get(id)?.orn ?? null);
   const meId = useRef<string | null>(null);
   useEffect(() => { meId.current = me?.id ?? null; }, [me?.id]);
-  const [gifts, setGifts] = useState<Ornament[] | null>(null);
+  const [gifts, setGifts] = useState<Ornament[] | null>(() => treeMemo.get(id)?.gifts ?? null);
   const [treeOpen, setTreeOpen] = useState(false);
-  const loadGifts = () => seasonRepo().gifts(id).then(setGifts, () => setGifts([]));
+  const loadGifts = () => seasonRepo().gifts(id).then((g) => { setGifts(g); treeMemo.set(id, { orn: treeMemo.get(id)?.orn ?? [], gifts: g }); }, () => setGifts([]));
   const tree = useMemo(() => mergeTree(orn, gifts), [orn, gifts]);
   useEffect(() => {
-    repo.loadRoom(id).then(setRoom, (e: Error) => setErr(e.message));
+    repo.loadRoom(id).then((d) => { roomMemo.set(id, d); setRoom(d); }, (e: Error) => { if (!roomMemo.has(id)) setErr(e.message); });
     repo.ilchonState(id).then(setRel, () => setRel('none'));
-    seasonRepo().of(id).then(setOrn, () => setOrn([]));
+    seasonRepo().of(id).then((o) => { setOrn(o); treeMemo.set(id, { gifts: treeMemo.get(id)?.gifts ?? [], orn: o }); }, () => setOrn([]));
     loadGifts();
     // 일촌 서재에 놀러 오면 '일촌 서재 놀러 가기' 오너먼트(내 서재가 아닐 때)
     // (내 정보가 아직 안 왔어도 핑 — 내 서재면 서버가 방문을 남기지 않아 오너먼트도 없다)

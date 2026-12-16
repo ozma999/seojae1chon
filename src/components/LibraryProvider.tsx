@@ -11,6 +11,16 @@ import type { ArtManifest, RoomBook, Tod } from '@/lib/room/types';
 import { pickLevel } from '@/lib/room/logic';
 import { expandSets } from '@/lib/books/custom';
 import { seasonPing } from '@/lib/data/season';
+import { supabaseBrowser } from '@/lib/supabase/client';
+
+/**
+ * 지난번에 받은 내 서재(프로필 + 책 목록)를 이 기기에 둔다. 다음에 열 때 먼저 그것으로 바로 그리고(0.1초 안),
+ * 서버에서 새로 받으면 바꿔 끼운다. 로그인한 사람이 다르면 쓰지 않는다. (실서비스 모드만 — 데모는 원래 이 기기 저장)
+ */
+const CACHE_KEY = 'seojae-cache-v1';
+interface Cached { uid: string; at: number; profile: Profile; entries: LibraryEntry[] }
+const readCache = (): Cached | null => { try { return JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null'); } catch { return null; } };
+const writeCache = (c: Cached) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch { /* 저장 공간이 모자라면 생략 */ } };
 
 /** 서버 저장 전 화면에 먼저 보여줄 항목 */
 const tempEntry = (b: BookInfo, method: AddMethod): LibraryEntry => ({
@@ -92,13 +102,27 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     }
   }, [repo]);
   useEffect(() => {
-    let alive = true;
+    let alive = true, fresh = false;
+    // 1) 이 기기에 둔 지난번 서재로 바로(세션의 사용자와 같을 때만)
+    if (repo.mode === 'live') {
+      const c = readCache();
+      if (c) supabaseBrowser().auth.getSession().then(({ data }: { data: { session: { user: { id: string } } | null } }) => {
+        if (alive && !fresh && data.session?.user.id === c.uid) { setProfile(c.profile); setEntries(c.entries); setReady(true); }
+      }, () => {});
+    }
+    // 2) 서버에서 새로 받아 바꿔 끼운다
     repo.load().then(
-      (d) => { if (alive) { setProfile(d.profile); setEntries(d.entries); setReady(true); } },
-      (e: Error) => { if (alive) { setError(e.message); setReady(true); } },
+      (d) => { if (alive) { fresh = true; setProfile(d.profile); setEntries(d.entries); setReady(true); } },
+      (e: Error) => { if (alive) { fresh = true; if (!readCache()) setError(e.message); setReady(true); } },
     );
     return () => { alive = false; };
   }, [repo]);
+  // 바뀔 때마다(책 추가·꾸미기 등) 기기에 둔 서재도 새로(조금 모아서)
+  useEffect(() => {
+    if (repo.mode !== 'live' || !ready || !profile) return;
+    const t = setTimeout(() => writeCache({ uid: profile.id, at: Date.now(), profile, entries: entries.filter((e) => !e.id.startsWith('tmp')) }), 800);
+    return () => clearTimeout(t);
+  }, [repo.mode, ready, profile, entries]);
 
   // 장르를 모르는 책(카카오 결과 등)은 뒤에서 장르를 정해 달라고 한 번씩 부탁한다(규칙 → AI). 바뀌면 다시 읽는다
   const tried = useRef(new Set<string>());

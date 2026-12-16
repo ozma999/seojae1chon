@@ -97,7 +97,7 @@ export default function RoomPage() {
         </div>
         {world && <span className="lv">Lv.{world.li + 1} {world.level.name}</span>}
       </header>
-      <RoomCanvas state={state} overlay={<CarolButton stage={state.tree?.stage ?? 0} />} onWorld={(w, r) => { setWorld(w); setArt(r.art); setPlants(r.plants); }}
+      <RoomCanvas state={state} snapshot="me" overlay={<CarolButton stage={state.tree?.stage ?? 0} />} onWorld={(w, r) => { setWorld(w); setArt(r.art); setPlants(r.plants); }}
         onPick={(h) => { if (h.tree) setTreeOpen(true); else if (h.book) setPick(entries.find((e) => e.id === h.book!.id) ?? null); else if (h.empty) say('책을 눌러 \'자랑 책장에 꽂기\'를 고르면 여기에 표지가 보여요'); }} />
       <nav className="roomacts" aria-label="서재 바로가기">
         <Link href="/shelf#search">내 책 찾기</Link>
