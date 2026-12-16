@@ -168,11 +168,12 @@ export const BLOCKED_BELOW = 0.4;
 /**
  * 크리스마스 트리 자리: 이벤트 기간에는 방 가운데에 고정한다.
  * (예전처럼 식물 자리에 세우면 벽 쪽 자리라 책이 늘어 스탠드·소파가 생기면 그 뒤로 숨었다)
- * x = 방 가운데, y = 걷는 바닥 맨 뒤에서 캐릭터 시작 자리까지의 45% — 창 아래, 러그 앞쪽 가구들 사이의 빈 바닥
+ * x = 방 가운데, y = 걷는 바닥 맨 뒤에서 캐릭터 시작 줄까지의 90% — 방 앞쪽 가운데. 모든 방에서 바닥 가구(스탠드·소파·
+ * 책 더미·지구본)보다 앞이라 가려지지 않는다(캐릭터 시작 자리는 RoomCanvas가 옆으로 비킨다)
  */
 export function treeSpot(L: ArtLevel) {
   const ys = L.walk?.poly.map((p) => p[1]) ?? [], back = ys.length ? Math.min(...ys) : Math.round(L.H * 0.7);
-  return { key: 'center', x: Math.round(L.W / 2), y: Math.round(back + (L.foot[1] - back) * 0.45) };
+  return { key: 'center', x: Math.round(L.W / 2), y: Math.round(back + (L.foot[1] - back) * 0.9) };
 }
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const ctx2d = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!;
