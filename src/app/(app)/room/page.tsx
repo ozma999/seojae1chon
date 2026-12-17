@@ -92,7 +92,8 @@ export default function RoomPage() {
     <div>
       <header className="bar roombar">
         <div className="brand">
-          <Image src="/brand/symbol-v3.png" alt="서재일촌" width={40} height={40} className="logoimg sym" priority />
+          {/* 심볼 문 불빛이 화면 왼쪽 끝·헤더 아래 끝까지 이어진다(불빛을 연장한 판, 도트 그대로 0.5배) */}
+          <span className="symbeam"><Image src="/brand/symbol-beam-v3.png" alt="서재일촌" width={74} height={52} priority unoptimized /></span>
           <h1 className="rn">{profile!.roomName}</h1>
         </div>
         {world && <span className="lv">Lv.{world.li + 1} {world.level.name}</span>}
