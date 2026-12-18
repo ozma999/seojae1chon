@@ -436,8 +436,9 @@ a.btn.primary { color: var(--pri-ink); }
 /* 로딩 화면: 로고 + 점 세 개 */
 .splash { min-height: 72dvh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center;
   opacity: 0; animation: splashin .4s ease-out .15s forwards; }
-.splashmark { position: relative; width: 176px; height: 148px; }
-.splashsym { position: relative; display: block; width: 176px; height: 148px; image-rendering: pixelated; animation: splashfloat 2.8s ease-in-out infinite; }
+/* 불빛이 왼쪽 아래로 60px 더 번지므로 글자는 그 아래, 심볼은 살짝 오른쪽(불빛까지 합친 무게중심이 가운데) */
+.splashmark { position: relative; width: 176px; height: 148px; margin-bottom: 52px; transform: translateX(44px); }
+.splashsym { position: absolute; right: 0; top: 0; display: block; width: 296px; height: 208px; max-width: none; image-rendering: pixelated; animation: splashfloat 2.8s ease-in-out infinite; }
 /* 문 안쪽 불빛: 책 지붕 아래(왼쪽 가운데)에서 따뜻하게 숨 쉰다 */
 .splashglow { position: absolute; left: 22%; top: 30%; width: 46%; height: 58%; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255,226,150,.85), rgba(242,196,107,.35) 55%, rgba(242,196,107,0) 100%);

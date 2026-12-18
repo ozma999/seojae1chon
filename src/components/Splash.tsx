@@ -10,7 +10,8 @@ export function Splash({ label = '서재를 여는 중' }: { label?: string }) {
     <div className="splash" role="status" aria-live="polite" aria-label={label}>
       <div className="splashmark" aria-hidden>
         <span className="splashglow" />
-        <Image src="/brand/symbol-v3.png" alt="" width={176} height={148} className="splashsym" priority unoptimized />
+        {/* 문 불빛을 왼쪽 아래로 이어 그린 판(도트 그대로 2배). 보이는 심볼 자리는 176×148, 불빛은 그 밖으로 번진다 */}
+        <Image src="/brand/symbol-beam-v3.png" alt="" width={296} height={208} className="splashsym" priority unoptimized />
       </div>
       <p className="splashword">서재일촌</p>
       <span className="splashbar" aria-hidden><i /></span>

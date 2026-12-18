@@ -18,8 +18,11 @@ STAGES = [
     dict(h=20, w=21, tiers=2, orn=6, lights=5, pot=(9, 6, 'terra')),
     dict(h=30, w=31, tiers=3, orn=12, lights=9, pot=(11, 7, 'red')),
     dict(h=42, w=43, tiers=4, orn=22, lights=14, pot=(13, 8, 'red')),
-    dict(h=54, w=55, tiers=5, orn=36, lights=20, pot=(15, 9, 'red')),
+    # 가장 큰 트리: 예전(54)의 3배. 같은 도트 크기로 다시 그리고 오너먼트·선물은 2배로 단다(os·gs)
+    dict(h=162, w=164, tiers=9, orn=46, lights=70, pot=(34, 18, 'red'), os=2, gs=2, star=3.0, mind=14),
 ]
+# 방마다 따로 그린 판: 천장이 낮은 클로즈업(Lv.1)엔 들어가는 만큼(약 2.2배)
+LV = {3: {'0': dict(h=112, w=114, tiers=7, orn=34, lights=48, pot=(26, 14, 'red'), os=2, gs=2, star=2.4, mind=13)}}
 
 def tier_poly(cx, top, bot, half):
     """단 하나: 꼭짓점에서 내려오는 삼각형, 밑단은 톱니(가지 끝)"""
@@ -43,14 +46,17 @@ def red_pot(s, cx, yb, w, h):
 def make(i, st):
     h, w = st['h'], st['w']
     pw, ph, pstyle = st['pot']
-    star = 7 if i == 3 else 0
+    sc = st.get('star', 1.0) if i == 3 else 0
+    star = round(7 * sc) if i == 3 else 0
+    big = st.get('os', 1) > 1
     W, H = w + 4, h + ph + 4 + star
     s = Spr(W, H)
     cx = W // 2
     yb = H - 1                                   # 화분 바닥
     ft = yb - ph - 1                             # 잎이 끝나는 줄
     # 줄기
-    s.R(cx - 1, ft - 3, cx + 2, ft + 1, 'woodD')
+    tw = 2 if not big else 6
+    s.R(cx - tw // 2, ft - 3 - (6 if big else 0), cx + tw // 2 + 1, ft + 1, 'woodD')
     # 단: 아래부터 그리고 위 단이 겹친다
     tiers = st['tiers']
     top0 = ft - h + star * 0
@@ -76,22 +82,31 @@ def make(i, st):
         return all(0 <= x + dx < W and 0 <= y + dy < H and fa[x + dx, y + dy] for dx in range(-m, m + 1) for dy in range(-m, m + 1))
     if i >= 2:
         for band in range(1, tiers):
-            yy = top0 + h * band / tiers - 3
+            yy = top0 + h * band / tiers - (3 if not big else 6)
             for x in range(W):
-                y = round(yy - (x - cx) * 0.28 + math.sin(x * .7) * .8)
-                if inside(x, y) and x % 2 == 0: s.Praw(x, y, 'yellow')
+                y = round(yy - (x - cx) * 0.28 + math.sin(x * (.7 if not big else .3)) * (.8 if not big else 2))
+                if not big:
+                    if inside(x, y) and x % 2 == 0: s.Praw(x, y, 'yellow')
+                else:                                   # 큰 트리: 2칸 굵기 금줄(빛 받는 윗줄 + 그늘 아랫줄)
+                    if inside(x, y) and inside(x, y + 1) and x % 3 != 2: s.Praw(x, y, 'yellow'); s.Praw(x, y + 1, 'yellowD')
+        if big:                                         # 잔잔한 반짝이(작은 흰 점) — 오너먼트가 적어도 휑하지 않게
+            for y in range(top0 + 8, ft - 4, 7):
+                for x in range(int(cx - w / 2), int(cx + w / 2), 9):
+                    xx, yy2 = x + (y * 5) % 7, y + (x * 3) % 5
+                    if inside(xx, yy2, 2): s.Praw(xx, yy2, 'cream')
     # 꼭대기 별
     starxy = None
     if star:
-        sx, sy = cx, top0 - 3
+        sx, sy = cx, top0 - round(3 * max(1.0, sc))
         pts = []
         for k in range(10):
-            a = -math.pi / 2 + k * math.pi / 5; r = 3.6 if k % 2 == 0 else 1.6
+            a = -math.pi / 2 + k * math.pi / 5; r = (3.6 if k % 2 == 0 else 1.6) * max(1.0, sc)
             pts.append((sx + r * math.cos(a), sy + r * math.sin(a)))
         L = s.layer(); L.poly(pts, 'yellow'); L.shade(('yellowD', 'yellow', 'cream'), d=1); s.put(L)
         starxy = [sx, sy]
     # 오너먼트·전구 자리: 잎 안쪽(가장자리 2px 안), 서로 멀리 떨어지게 뽑는다(먼저 뽑힌 것부터 단다)
-    cand = [(x, y) for y in range(H) for x in range(W) if inside(x, y, 2) and y < ft - 2]
+    m_in = 2 if not big else 5
+    cand = [(x, y) for y in range(H) for x in range(W) if inside(x, y, m_in) and y < ft - 2]
     def spread(n, avoid=(), mind=0, mind_self=5.5):
         pick = []
         # 첫 자리: 가운데 줄 위쪽 3분의 1
@@ -104,9 +119,12 @@ def make(i, st):
             if min(math.dist(best, q) for q in pick) < mind_self: break
             pick.append(best)
         return pick
-    orn = spread(st['orn'])
+    orn = spread(st['orn'], mind_self=st.get('mind', 5.5))
     lights = spread(st['lights'], avoid=orn, mind=3.5, mind_self=3.5)
-    return s.im, dict(w=W, h=H, ax=cx, ay=yb, foot=pw + 2, orn=[list(p) for p in orn], lights=[list(p) for p in lights], star=starxy)
+    meta = dict(w=W, h=H, ax=cx, ay=yb, foot=pw + 2, orn=[list(p) for p in orn], lights=[list(p) for p in lights], star=starxy)
+    if big:   # 오너먼트·선물 배율과 선물 자리(화분 양옆으로 넓게)
+        meta.update(os=st['os'], gs=st['gs'], giftAt=[[round(dx * 2.3), dy * 2] for dx, dy in GIFT_AT])
+    return s.im, meta
 
 # ---------- 오너먼트 도트 맵(글자 → PAL32 이름) ----------
 PALK = {'O': 'O', 'r': 'red', 'R': 'redD', 'w': 'white', 'y': 'yellow', 'Y': 'yellowD', 'g': 'green', 'G': 'greenD', 'b': 'blue', 'n': 'navy',
@@ -133,13 +151,15 @@ GIFT_COLORS = [('b', 'n'), ('r', 'R'), ('g', 'G'), ('v', 'n'), ('c', 'k'), ('p',
 # 가장 큰 트리 밑 선물 자리(화분 바닥 기준 [dx, dy]) — 앞에서부터 하나씩 늘어난다
 GIFT_AT = [[-15, 1], [13, 1], [-23, 3], [21, 3], [-8, 4], [6, 4]]
 
-def stamp(im, rows, x, y, sub=None):
+def stamp(im, rows, x, y, sub=None, scale=1):
     for j, row in enumerate(rows):
         for i, ch in enumerate(row):
             if ch == '.': continue
             ch = (sub or {}).get(ch, ch)
-            X, Y = x + i, y + j
-            if 0 <= X < im.width and 0 <= Y < im.height: im.putpixel((X, Y), rgba(PALK[ch]))
+            for a in range(scale):
+                for b in range(scale):
+                    X, Y = x + i * scale + a, y + j * scale + b
+                    if 0 <= X < im.width and 0 <= Y < im.height: im.putpixel((X, Y), rgba(PALK[ch]))
 
 def main():
     os.makedirs(OUT, exist_ok=True)
@@ -154,20 +174,28 @@ def main():
         fn = f'tree{i}.{hashlib.sha1(raw).hexdigest()[:8]}.png'
         open(os.path.join(OUT, fn), 'wb').write(raw)
         meta['img'] = f'xmas/{fn}'
+        for lvk, lst in LV.get(i, {}).items():
+            im2, m2 = make(i, lst)
+            buf2 = io.BytesIO(); im2.save(buf2, 'PNG'); raw2 = buf2.getvalue()
+            fn2 = f'tree{i}-lv{lvk}.{hashlib.sha1(raw2).hexdigest()[:8]}.png'
+            open(os.path.join(OUT, fn2), 'wb').write(raw2)
+            m2['img'] = f'xmas/{fn2}'
+            meta.setdefault('lv', {})[lvk] = m2
         stages.append(meta)
         # 미리보기: 오너먼트를 모두 단 모습 + 전구 + (마지막 단계) 선물
-        pv = Image.new('RGBA', (im.width + 60, im.height + 12), (232, 220, 196, 255))
-        ox, oy = 30, 6
+        osz, gsz = meta.get('os', 1), meta.get('gs', 1)
+        pv = Image.new('RGBA', (im.width + 60 * gsz, im.height + 12 * gsz), (232, 220, 196, 255))
+        ox, oy = 30 * gsz, 6
         pv.alpha_composite(im, (ox, oy))
         for k, (x, y) in enumerate(meta['orn']):
             rows = ORN[kinds[k % len(kinds)]]
-            stamp(pv, rows, ox + x - len(rows[0]) // 2, oy + y - len(rows) // 2)
+            stamp(pv, rows, ox + x - (len(rows[0]) * osz) // 2, oy + y - (len(rows) * osz) // 2, scale=osz)
         for k, (x, y) in enumerate(meta['lights']):
             pv.putpixel((ox + x, oy + y), rgba(['yellow', 'red', 'skyL', 'pink'][k % 4]))
         if i == 3:
-            for k, (dx, dy) in enumerate(GIFT_AT):
+            for k, (dx, dy) in enumerate(meta.get('giftAt', GIFT_AT)):
                 a, b = GIFT_COLORS[k]
-                stamp(pv, GIFT, ox + meta['ax'] + dx - 3, oy + meta['ay'] + dy - 5, {'b': a, 'n': b})
+                stamp(pv, GIFT, ox + meta['ax'] + dx - 3 * gsz, oy + meta['ay'] + dy - 5 * gsz, {'b': a, 'n': b}, scale=gsz)
         previews.append(pv)
     json.dump(dict(stages=stages, orn=ORN, gift=GIFT, giftColors=GIFT_COLORS, giftAt=GIFT_AT,
                    pal={k: list(C[v]) for k, v in PALK.items()}), open(os.path.join(OUT, 'xmas.json'), 'w'), ensure_ascii=False)

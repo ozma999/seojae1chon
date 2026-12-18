@@ -4,7 +4,18 @@
 import type { AccKind, TreeState } from './season';
 
 type XY = [number, number];
-export interface XmasStage { img: string; w: number; h: number; ax: number; ay: number; foot: number; orn: XY[]; lights: XY[]; star: XY | null }
+export interface XmasStage {
+  img: string; w: number; h: number; ax: number; ay: number; foot: number; orn: XY[]; lights: XY[]; star: XY | null;
+  /** 큰 트리: 오너먼트·선물 배율과 선물 자리(화분 바닥 기준) */
+  os?: number; gs?: number; giftAt?: XY[];
+  /** 방(레벨 번호)마다 따로 그린 판 — 천장 낮은 클로즈업엔 작게 */
+  lv?: Record<string, Omit<XmasStage, 'lv'>>;
+}
+/** 이 방에서 쓸 트리 판 */
+export const stageFor = (xd: XmasData, stage: number, li: number): XmasStage => {
+  const st = xd.stages[stage];
+  return st.lv?.[String(li)] ?? st;
+};
 export interface XmasData {
   stages: XmasStage[];
   orn: Record<string, string[]>;
@@ -14,32 +25,35 @@ export interface XmasData {
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const hex = (p: [number, number, number]) => `rgb(${p[0]},${p[1]},${p[2]})`;
-function stamp(x: CanvasRenderingContext2D, rows: string[], ox: number, oy: number, pal: XmasData['pal'], sub?: Record<string, string>) {
+function stamp(x: CanvasRenderingContext2D, rows: string[], ox: number, oy: number, pal: XmasData['pal'], sub?: Record<string, string>, k = 1) {
   rows.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
       const ch = row[i];
       if (ch === '.') continue;
-      x.fillStyle = hex(pal[sub?.[ch] ?? ch]); x.fillRect(ox + i, oy + j, 1, 1);
+      x.fillStyle = hex(pal[sub?.[ch] ?? ch]); x.fillRect(ox + i * k, oy + j * k, k, k);
     }
   });
 }
 
 /** 트리 한 장(몸통 + 받은 순서대로 오너먼트 + 선물). ax, ay = 화분 바닥(방에 놓는 기준점) */
 export interface TreePiece { c: HTMLCanvasElement; ax: number; ay: number; foot: number; lights: XY[]; star: XY | null; wide: number }
-export function buildTree(xd: XmasData, body: HTMLImageElement, tree: TreeState): TreePiece {
-  const st = xd.stages[tree.stage], side = tree.gifts ? 28 : 2;
-  const W = Math.max(st.w, 2 * side + 4), ox = Math.floor((W - st.w) / 2), c = canvas(W, st.h + 6), x = c.getContext('2d')!;
+export function buildTree(xd: XmasData, body: HTMLImageElement, tree: TreeState, li = 0): TreePiece {
+  const st = stageFor(xd, tree.stage, li), os = st.os ?? 1, gs = st.gs ?? 1, gat = st.giftAt ?? xd.giftAt;
+  const reach = tree.gifts ? Math.max(...gat.slice(0, tree.gifts).map(([dx]) => Math.abs(dx))) + 5 * gs : 0;
+  const side = Math.max(2, Math.ceil(reach - st.w / 2) + 2);
+  const W = st.w + 2 * side, ox = side, c = canvas(W, st.h + 6 * gs), x = c.getContext('2d')!;
   x.drawImage(body, ox, 0);
   const n = Math.min(tree.kinds.length, st.orn.length);
   for (let k = 0; k < n; k++) {
     const rows = xd.orn[tree.kinds[k]] ?? xd.orn.red, [px, py] = st.orn[k];
-    stamp(x, rows, ox + px - (rows[0].length >> 1), py - (rows.length >> 1), xd.pal);
+    stamp(x, rows, ox + px - ((rows[0].length * os) >> 1), py - ((rows.length * os) >> 1), xd.pal, undefined, os);
   }
   for (let k = 0; k < tree.gifts; k++) {
-    const [dx, dy] = xd.giftAt[k], [a, b] = xd.giftColors[k % xd.giftColors.length];
-    stamp(x, xd.gift, ox + st.ax + dx - 3, st.ay + dy - 5, xd.pal, { b: a, n: b });
+    const [dx, dy] = gat[k], [a, b] = xd.giftColors[k % xd.giftColors.length];
+    stamp(x, xd.gift, ox + st.ax + dx - 3 * gs, st.ay + dy - 5 * gs, xd.pal, { b: a, n: b }, gs);
   }
-  return { c, ax: ox + st.ax, ay: st.ay, foot: st.foot, lights: st.lights.map(([a, b]) => [ox + a, b]), star: st.star ? [ox + st.star[0], st.star[1]] : null, wide: tree.gifts ? 26 : st.w / 2 };
+  return { c, ax: ox + st.ax, ay: st.ay, foot: st.foot, lights: st.lights.map(([a, b]) => [ox + a, b]), star: st.star ? [ox + st.star[0], st.star[1]] : null,
+    wide: Math.max(st.w / 2, reach) };
 }
 
 const BULB = ['#e8b84a', '#cc4a3c', '#c4e8f8', '#e08c9c'];

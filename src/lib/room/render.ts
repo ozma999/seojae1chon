@@ -6,7 +6,7 @@ import { autoTod } from './time';
 import { EBOOK_MARK } from './look';
 import { levelSlots, parseGarden, placeGarden, type PlantsData } from './garden';
 import { kstDay, seasonNow, type AccKind } from './season';
-import { ACC_PAD, buildTree, drawAcc, drawFrost, drawGarland, drawTreeLights, drawWreath, windowFx, type Glass, type XmasData } from './xmas';
+import { ACC_PAD, buildTree, drawAcc, drawFrost, drawGarland, drawTreeLights, drawWreath, stageFor, windowFx, type Glass, type XmasData } from './xmas';
 
 export interface LoadedArt {
   art: ArtManifest;
@@ -155,7 +155,7 @@ export interface World {
   fx: { glow: [number, number][]; sparkle: [number, number][] } | null;
   hits: Hit[]; overflow: number; bragSlots: number;
   /** 크리스마스 트리 전구·별(방 좌표). 트리가 없으면 null */
-  tree: { lights: [number, number][]; star: [number, number] | null } | null;
+  tree: { lights: [number, number][]; star: [number, number] | null; half: number } | null;
   /** 창 유리 자리(앞에 걸린 물건·식물은 뺌) — 창밖 눈·썰매용 */
   glass: Glass;
   /** 시즌 효과: 창밖 눈(12월~1월 첫 토요일), eve = 12월 24·25일 */
@@ -198,7 +198,7 @@ export function createRenderer(la: LoadedArt) {
     const paths = [L.bg[theme] ?? L.bg.attic, ...winsOf(L, theme, tod).map((w) => w.src),
       ...L.items.filter((it) => on(it.id) && (!it.var || it.var === pickedVar(art, it.id, pk))).map((it) => it.img),
       ...gardenOf(li, st).map((g) => g.plant.img), ...(L.over?.[theme] ? [L.over[theme]!] : []),
-      ...(st.tree && la.xmas ? [la.xmas.stages[st.tree.stage].img] : [])];
+      ...(st.tree && la.xmas ? [stageFor(la.xmas, st.tree.stage, li).img] : [])];
     await la.need(paths);
   }
   const shade = makeShader(art.pal);
@@ -251,7 +251,7 @@ export function createRenderer(la: LoadedArt) {
     // 크리스마스 트리는 밤에 작은 조명처럼 둘레를 밝힌다(창이 가려진 방도 반짝이게)
     const ts = st.tree && la.xmas ? treeSpot(L) : null;
     if (st.tree && la.xmas && ts) {
-      const th = la.xmas.stages[st.tree.stage].h;
+      const th = stageFor(la.xmas, st.tree.stage, li).h;
       lights.push({ id: 'lamp', x: ts.x, y: Math.round(ts.y - th * 0.45), rx: Math.round(14 + th * 0.55), ry: Math.round(10 + th * 0.4) });
     }
     const floorItems = L.items.filter((it) => on(it.id) && vOk(it) && it.kind === 'floor');
@@ -271,12 +271,12 @@ export function createRenderer(la: LoadedArt) {
     // 크리스마스 트리: 바닥 자리 하나에 선다(오너먼트까지 한 장으로 그린 뒤 시간대 그늘)
     let tree: World['tree'] = null, treeBlock: [number, number, number, number] | null = null, treePoi: World['poi'][number] | null = null;
     if (st.tree && la.xmas && ts) {
-      const tp = buildTree(la.xmas, img(la.xmas.stages[st.tree.stage].img), st.tree), x0 = ts.x - tp.ax, y0 = ts.y - tp.ay;
+      const tp = buildTree(la.xmas, img(stageFor(la.xmas, st.tree.stage, li).img), st.tree, li), x0 = ts.x - tp.ax, y0 = ts.y - tp.ay;
       const cx = ctx2d(tp.c);
       if (tod !== '낮') shade(cx, tp.c.width, tp.c.height, tod, lights, null, x0, y0);
       floor.push({ id: 'tree', c: tp.c, x: x0, y: y0, base: ts.y, w: tp.c.width });
-      tree = { lights: tp.lights.map(([a, b]) => [a + x0, b + y0]), star: tp.star ? [tp.star[0] + x0, tp.star[1] + y0] : null };
-      const sw = la.xmas.stages[st.tree.stage].w;
+      tree = { lights: tp.lights.map(([a, b]) => [a + x0, b + y0]), star: tp.star ? [tp.star[0] + x0, tp.star[1] + y0] : null, half: Math.round(tp.wide) };
+      const sw = stageFor(la.xmas, st.tree.stage, li).w;
       hits.push({ tree: true, x: Math.round(ts.x - sw / 2), y: y0, w: sw, h: tp.ay + 2 });   // 맨 뒤에 넣어 책보다 먼저 눌린다
       treeBlock = [ts.x - tp.wide - 2, ts.y - 6, ts.x + tp.wide + 2, ts.y + 3];
       const right = ts.x > L.W / 2;

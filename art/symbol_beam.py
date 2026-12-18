@@ -49,5 +49,12 @@ for y0 in range(74):
             X, Y = PL - k, y0 + t + round(k * 0.5)
             if 0 <= X < W and 0 <= Y < H and px[X, Y][3]: px[X, Y] = S
 
+# 원본 왼쪽 아래 모서리의 빈칸(원래 그림이 끝나던 자리)은 이제 빛 한가운데라 주황으로 메운다
+for _ in range(2):
+    for Y in range(H):
+        for X in range(W):
+            if px[X, Y][3]: continue
+            nb = sum(1 for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy) and 0 <= X + dx < W and 0 <= Y + dy < H and px[X + dx, Y + dy][3])
+            if nb >= 6 and inside(X - PL + (1 if X - PL < 0 else 0), Y if Y < 74 else 73): px[X, Y] = O
 im.resize((W * 4, H * 4), Image.NEAREST).save(OUT, optimize=True)
 print('ok', (W * 4, H * 4))
